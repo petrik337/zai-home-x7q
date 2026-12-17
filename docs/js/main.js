@@ -2,7 +2,7 @@
    Весь код игры в одном файле, разбит на разделы с комментариями.
    ВАЖНО: при каждом обновлении увеличь VERSION (и в tools/make-assets.mjs оно подхватится само). */
 'use strict';
-const VERSION = '1.2.0';
+const VERSION = '1.2.1';
 
 // ------------------------------------------------------------------ утилиты
 const $ = (s) => document.querySelector(s);
@@ -343,7 +343,7 @@ function toggleLamp(l) {
 }
 
 // ------------------------------------------------------------------ телевизор в спальне
-const TV = { hit: [0, 62, 23, 94], screen: [4, 66, 17, 25], glow: [14, 80] };
+const TV = { hit: [0, 58, 16, 98], glow: [8, 78] };
 let tvOn = false, tvMusicUntil = 0, musicTimer = null;
 // Своя простая мелодия (не песня 9mice — чужую музыку класть в игру нельзя).
 const TUNE = [440, 523, 659, 587, 523, 440, 392, 440, 349, 440, 523, 494, 440, 392, 330, 392];
@@ -356,7 +356,7 @@ function startMusic(ms) {
     if (!tvOn || Date.now() > tvMusicUntil) return stopMusic();
     beep(TUNE[i % TUNE.length], 0.22, 'triangle', 0.045);
     if (i % 4 === 0) beep(BASS[(i / 4) % BASS.length], 0.5, 'square', 0.025);
-    if (i % 2 === 0) burst(rnd(6, 20), 62, 'note', 1, pick(['#b7a7e0', '#ff9db2', '#9fd0f5']));
+    if (i % 2 === 0) burst(rnd(8, 18), 62, 'note', 1, pick(['#b7a7e0', '#ff9db2', '#9fd0f5']));
     i++;
   }, 260);
 }
@@ -369,8 +369,6 @@ async function toggleTV() {
   if (Math.random() < 0.2) {
     startMusic(16000);
     say(chars.nikita, 'о, 9mice — Alaska! 🎶', 2600);
-    toast('🎵 9mice — Alaska · нажми, чтобы послушать оригинал', 7000,
-      () => window.open('https://music.apple.com/search?term=' + encodeURIComponent('9mice alaska'), '_blank'));
     if (!sceneBusy && !sleeping) {
       sceneBusy = true;
       try { await sleep(800); await danceScene(); await sleep(400); await danceScene(); } finally { sceneBusy = false; }
@@ -382,14 +380,10 @@ async function toggleTV() {
 
 function drawTV() {
   if (room !== 'bedroom' || !tvOn) return;
-  const [x, y, w, h] = TV.screen;
-  const t = Date.now() / 1000;
-  for (let i = 0; i < 4; i++) {
-    const hue = (t * 40 + i * 70) % 360;
-    ctx.fillStyle = `hsl(${hue},70%,${55 + Math.sin(t * 3 + i) * 10}%)`;
-    ctx.fillRect(offX + x * scale, offY + (y + i * Math.ceil(h / 4)) * scale, w * scale, Math.ceil(h / 4) * scale);
-  }
-  if (tvMusicUntil > Date.now()) drawGlyph('note', x + 6, y + 9, '#ffffff', 0.9);
+  // экран смотрит вглубь комнаты — видно только светящийся край
+  const hue = (Date.now() / 25) % 360;
+  for (let y = 63; y <= 93; y++) px(7, y, 1, 1, `hsl(${(hue + y * 6) % 360},75%,65%)`);
+  if (tvMusicUntil > Date.now() && Math.floor(Date.now() / 400) % 2) px(8, 64, 1, 28, `hsla(${hue},80%,70%,0.5)`);
 }
 
 function drawImg(im, x, y, flip = false, sy = 1) {
