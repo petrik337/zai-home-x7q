@@ -2,7 +2,7 @@
    Весь код игры в одном файле, разбит на разделы с комментариями.
    ВАЖНО: при каждом обновлении увеличь VERSION (и в tools/make-assets.mjs оно подхватится само). */
 'use strict';
-const VERSION = '1.0.2';
+const VERSION = '1.0.3';
 
 // ------------------------------------------------------------------ утилиты
 const $ = (s) => document.querySelector(s);
@@ -39,9 +39,11 @@ function toast(text, ms = 3000, onClick) {
 // ------------------------------------------------------------------ сохранение
 // Всё хранится только в телефоне (localStorage). Никуда не отправляется.
 const SAVE_KEY = 'zai-save-v1';
-const DEFAULT_SAVE = { quizDone: false, lastVisit: 0, sound: true, letterRead: false, taps: 0, hugs: 0, sleeps: 0 };
+const DEFAULT_SAVE = { quizDone: false, lastVisit: 0, sound: true, letterRead: false, taps: 0, hugs: 0, sleeps: 0,
+  lights: { 'living:globe': true, 'living:floor': true, 'bedroom:globe': true, 'bedroom:floor': true } };
 let save = { ...DEFAULT_SAVE };
 try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch (e) {}
+save.lights = { ...DEFAULT_SAVE.lights, ...(save.lights || {}) };
 function persist() { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); }
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
@@ -293,6 +295,50 @@ function mix(a, b, t) {
   return `rgb(${r},${g},${bl})`;
 }
 
+// ------------------------------------------------------------------ лампы (нажми — вкл/выкл)
+// hit — где можно нажать; glow — откуда идёт свет; globe/strip — что гаснет на картинке
+const LAMPS = {
+  living: [
+    { id: 'globe', hit: [73, 32, 91, 58], glow: [82, 49], globe: [82, 49, 7] },
+    { id: 'floor', hit: [66, 53, 89, 70], glow: [78, 68], strip: [74, 64, 9, 2] },
+  ],
+  bedroom: [
+    { id: 'globe', hit: [5, 36, 23, 62], glow: [14, 53], globe: [14, 53, 7] },
+    { id: 'floor', hit: [134, 59, 157, 77], glow: [146, 74], strip: [142, 70, 9, 2] },
+  ],
+};
+const lampOn = (l) => save.lights[room + ':' + l.id] !== false;
+
+function drawLampsOff() {
+  for (const l of LAMPS[room]) {
+    if (lampOn(l)) continue;
+    if (l.globe) {
+      const [cx, cy, r] = l.globe;
+      for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
+        const d = x * x + y * y;
+        if (d <= r * r + 2) px(cx + x, cy + y, 1, 1, d > (r - 1) * (r - 1) ? '#bdb6a6' : '#d9d3c5');
+      }
+      px(cx - 3, cy - 3, 2, 2, '#ece8de');
+    }
+    if (l.strip) px(...l.strip, '#7d6a40');
+  }
+}
+
+function hitLamp(lx, ly) {
+  return LAMPS[room].find((l) => lx >= l.hit[0] && lx <= l.hit[2] && ly >= l.hit[1] && ly <= l.hit[3]);
+}
+
+function toggleLamp(l) {
+  const key = room + ':' + l.id;
+  save.lights[key] = !lampOn(l); persist();
+  const on = save.lights[key];
+  beep(on ? 880 : 440, 0.05, 'square', 0.04);
+  if (on) burst(l.glow[0], l.glow[1] - 4, 'star', 3, '#ffe9a8');
+  const anyOn = LAMPS[room].some(lampOn);
+  if (!anyOn && isNight()) say(chars.nikita, pick(['ой, темно 🙈', 'заи, где ты? 👀']), 2200);
+  else if (on && isNight() && Math.random() < 0.5) say(chars.milena, pick(['так уютнее 💛', 'светло!']), 2000);
+}
+
 function drawImg(im, x, y, flip = false, sy = 1) {
   if (!im || !im.width) return;
   const w = im.width * scale, h = im.height * scale * sy;
@@ -353,6 +399,7 @@ function render() {
   } else {
     drawImg(IMG.room_living, 0, 0);
   }
+  drawLampsOff();
   if (sp.anniversary || sp.newYear || sp.winter) drawGarland();
   if (!sleeping) {
     const list = [chars.milena, chars.nikita].sort((a, b) => a.y - b.y);
@@ -364,14 +411,22 @@ function render() {
     drawGlyph(p.kind, p.x, p.y, p.color, a);
   }
   // ночь: затемнение и тёплый свет ламп
+  // освещение: чем больше ламп горит, тем светлее; каждая лампа даёт тёплое пятно света
   const night = sleeping || isNight();
-  if (night) {
-    ctx.fillStyle = sleeping ? 'rgba(15,18,50,0.55)' : 'rgba(25,30,70,0.30)';
+  const onLamps = LAMPS[room].filter(lampOn);
+  let dark;
+  if (sleeping) dark = 0.62 - onLamps.length * 0.08;
+  else if (night) dark = [0.55, 0.38, 0.26][onLamps.length];
+  else dark = [0.16, 0.06, 0][onLamps.length];
+  if (dark > 0) {
+    ctx.fillStyle = `rgba(20,24,60,${dark})`;
     ctx.fillRect(0, 0, cv.width, cv.height);
-    const lx = room === 'bedroom' ? 14 : 82, ly = room === 'bedroom' ? 54 : 50;
-    const [cx, cy] = [offX + lx * scale, offY + ly * scale];
-    const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, 60 * scale);
-    g.addColorStop(0, 'rgba(255,214,140,0.35)'); g.addColorStop(1, 'rgba(255,214,140,0)');
+  }
+  for (const l of onLamps) {
+    const [cx, cy] = [offX + l.glow[0] * scale, offY + l.glow[1] * scale];
+    const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, 58 * scale);
+    const a = night ? 0.38 : 0.16;
+    g.addColorStop(0, `rgba(255,214,140,${a})`); g.addColorStop(1, 'rgba(255,214,140,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height);
   }
   // облачки над головами
@@ -439,9 +494,11 @@ function onPointerDown(ev) {
   const lx = ((ev.clientX - r.left) * dpr - offX) / scale;
   const ly = ((ev.clientY - r.top) * dpr - offY) / scale;
   lastInteract = Date.now();
-  if (sleeping) { wakeUp(); return; }
+  if (sleeping) { const l = hitLamp(lx, ly); if (l) toggleLamp(l); else wakeUp(); return; }
   const hit = hitChar(lx, ly);
   if (!hit) {
+    const lamp = hitLamp(lx, ly);
+    if (lamp) { toggleLamp(lamp); return; }
     // тап по компьютеру в гостиной
     if (room === 'living' && lx >= 10 && lx <= 46 && ly >= 78 && ly <= 110) computerScene();
     return;
