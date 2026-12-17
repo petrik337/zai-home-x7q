@@ -2,7 +2,7 @@
    Весь код игры в одном файле, разбит на разделы с комментариями.
    ВАЖНО: при каждом обновлении увеличь VERSION (и в tools/make-assets.mjs оно подхватится само). */
 'use strict';
-const VERSION = '1.1.1';
+const VERSION = '1.2.0';
 
 // ------------------------------------------------------------------ утилиты
 const $ = (s) => document.querySelector(s);
@@ -342,6 +342,56 @@ function toggleLamp(l) {
   else if (on && isNight() && Math.random() < 0.5) say(chars.milena, pick(['так уютнее 💛', 'светло!']), 2000);
 }
 
+// ------------------------------------------------------------------ телевизор в спальне
+const TV = { hit: [0, 62, 23, 94], screen: [4, 66, 17, 25], glow: [14, 80] };
+let tvOn = false, tvMusicUntil = 0, musicTimer = null;
+// Своя простая мелодия (не песня 9mice — чужую музыку класть в игру нельзя).
+const TUNE = [440, 523, 659, 587, 523, 440, 392, 440, 349, 440, 523, 494, 440, 392, 330, 392];
+const BASS = [110, 87, 98, 82];
+function startMusic(ms) {
+  stopMusic();
+  tvMusicUntil = Date.now() + ms;
+  let i = 0;
+  musicTimer = setInterval(() => {
+    if (!tvOn || Date.now() > tvMusicUntil) return stopMusic();
+    beep(TUNE[i % TUNE.length], 0.22, 'triangle', 0.045);
+    if (i % 4 === 0) beep(BASS[(i / 4) % BASS.length], 0.5, 'square', 0.025);
+    if (i % 2 === 0) burst(rnd(6, 20), 62, 'note', 1, pick(['#b7a7e0', '#ff9db2', '#9fd0f5']));
+    i++;
+  }, 260);
+}
+function stopMusic() { clearInterval(musicTimer); musicTimer = null; tvMusicUntil = 0; }
+
+async function toggleTV() {
+  tvOn = !tvOn;
+  beep(tvOn ? 990 : 330, 0.06, 'square', 0.04);
+  if (!tvOn) { stopMusic(); return; }
+  if (Math.random() < 0.2) {
+    startMusic(16000);
+    say(chars.nikita, 'о, 9mice — Alaska! 🎶', 2600);
+    toast('🎵 9mice — Alaska · нажми, чтобы послушать оригинал', 7000,
+      () => window.open('https://music.apple.com/search?term=' + encodeURIComponent('9mice alaska'), '_blank'));
+    if (!sceneBusy && !sleeping) {
+      sceneBusy = true;
+      try { await sleep(800); await danceScene(); await sleep(400); await danceScene(); } finally { sceneBusy = false; }
+    }
+  } else if (Math.random() < 0.5) {
+    say(chars.milena, pick(['зай давай посмотрим че нибудь?', 'что смотрим? 📺', 'включи сериальчик 🥺']), 2400);
+  }
+}
+
+function drawTV() {
+  if (room !== 'bedroom' || !tvOn) return;
+  const [x, y, w, h] = TV.screen;
+  const t = Date.now() / 1000;
+  for (let i = 0; i < 4; i++) {
+    const hue = (t * 40 + i * 70) % 360;
+    ctx.fillStyle = `hsl(${hue},70%,${55 + Math.sin(t * 3 + i) * 10}%)`;
+    ctx.fillRect(offX + x * scale, offY + (y + i * Math.ceil(h / 4)) * scale, w * scale, Math.ceil(h / 4) * scale);
+  }
+  if (tvMusicUntil > Date.now()) drawGlyph('note', x + 6, y + 9, '#ffffff', 0.9);
+}
+
 function drawImg(im, x, y, flip = false, sy = 1) {
   if (!im || !im.width) return;
   const w = im.width * scale, h = im.height * scale * sy;
@@ -412,6 +462,7 @@ function render() {
     drawImg(IMG.room_living, 0, 0);
   }
   drawLampsOff();
+  drawTV();
   if (sp.anniversary || sp.newYear || sp.winter) drawGarland();
   if (!sleeping) {
     const list = [chars.milena, chars.nikita].sort((a, b) => a.y - b.y);
@@ -439,6 +490,14 @@ function render() {
     const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, 58 * scale);
     const a = night ? 0.38 : 0.16;
     g.addColorStop(0, `rgba(255,214,140,${a})`); g.addColorStop(1, 'rgba(255,214,140,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height);
+  }
+  if (room === 'bedroom' && tvOn) {
+    const hue = (Date.now() / 25) % 360;
+    const [cx, cy] = [offX + TV.glow[0] * scale, offY + TV.glow[1] * scale];
+    const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, 85 * scale);
+    const a = night ? 0.22 : 0.1;
+    g.addColorStop(0, `hsla(${hue},80%,60%,${a})`); g.addColorStop(1, `hsla(${hue},80%,60%,0)`);
     ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height);
   }
   // облачки над головами
@@ -527,6 +586,7 @@ let holdTimer = null;
 let drag = null;           // { c, zone, sx, sy, moved, held }
 const BED = [58, 118, 158, 198]; // где кровать (в координатах комнаты)
 
+function inRect(x, y, r) { return x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3]; }
 function toLogical(clientX, clientY) {
   const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
   return [((clientX - r.left) * dpr - offX) / scale, ((clientY - r.top) * dpr - offY) / scale];
@@ -540,6 +600,7 @@ function onPointerDown(ev) {
   if (sleeping) {
     const l = hitLamp(lx, ly);
     if (l) toggleLamp(l);
+    else if (room === 'bedroom' && inRect(lx, ly, TV.hit)) toggleTV();
     else if (Date.now() < loveUntil) say(chars.milena, phrase(PH.peek, 'peek'), 1800);
     else wakeUp();
     return;
@@ -548,6 +609,7 @@ function onPointerDown(ev) {
   if (!hit) {
     const lamp = hitLamp(lx, ly);
     if (lamp) { toggleLamp(lamp); return; }
+    if (room === 'bedroom' && inRect(lx, ly, TV.hit)) { toggleTV(); return; }
     // тап по компьютеру в гостиной
     if (room === 'living' && lx >= 10 && lx <= 46 && ly >= 78 && ly <= 110) computerScene();
     return;
@@ -894,6 +956,7 @@ function wakeUp() {
 
 function switchRoom(r) {
   room = r;
+  if (r !== 'bedroom') stopMusic();
   document.querySelectorAll('#nav [data-room]').forEach((b) => b.classList.toggle('on', b.dataset.room === r));
   if (r !== 'bedroom' && sleeping) wakeUp();
   if (r === 'bedroom') { chars.milena.x = 36; chars.nikita.x = 68; }
