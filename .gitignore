@@ -1,0 +1,10 @@
+# Реальные фото НИКОГДА не попадают в репозиторий
+photos/
+private/
+*.jpg
+*.jpeg
+*.heic
+*.webp
+art/out/
+.DS_Store
+node_modules/

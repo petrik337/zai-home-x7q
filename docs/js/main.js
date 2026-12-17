@@ -1,0 +1,764 @@
+/* «Мы вдвоём» — пиксельная игра для Милены.
+   Весь код игры в одном файле, разбит на разделы с комментариями.
+   ВАЖНО: при каждом обновлении увеличь VERSION (и в tools/make-assets.mjs оно подхватится само). */
+'use strict';
+const VERSION = '1.0.0';
+
+// ------------------------------------------------------------------ утилиты
+const $ = (s) => document.querySelector(s);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const params = new URLSearchParams(location.search);
+
+// «Сейчас». Для теста можно открыть игру с ?date=2026-12-27&time=23:30
+function now() {
+  const d = params.get('date');
+  if (d) {
+    const t = params.get('time') || new Date().toTimeString().slice(0, 5);
+    const x = new Date(`${d}T${t}`);
+    if (!isNaN(x)) return x;
+  }
+  return new Date();
+}
+
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach((s) => s.classList.add('hidden'));
+  $('#' + id).classList.remove('hidden');
+}
+
+function toast(text, ms = 3000, onClick) {
+  const t = $('#toast');
+  t.textContent = text;
+  t.classList.remove('hidden');
+  t.onclick = onClick || null;
+  clearTimeout(toast._t);
+  if (ms) toast._t = setTimeout(() => t.classList.add('hidden'), ms);
+}
+
+// ------------------------------------------------------------------ сохранение
+// Всё хранится только в телефоне (localStorage). Никуда не отправляется.
+const SAVE_KEY = 'zai-save-v1';
+const DEFAULT_SAVE = { quizDone: false, lastVisit: 0, sound: true, letterRead: false, taps: 0, hugs: 0, sleeps: 0 };
+let save = { ...DEFAULT_SAVE };
+try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch (e) {}
+function persist() { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); }
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+// ------------------------------------------------------------------ устройство
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = window.navigator.standalone === true ||
+  window.matchMedia('(display-mode: standalone)').matches;
+
+// ------------------------------------------------------------------ офлайн: скачивание всех файлов
+const CACHE = 'zai-game';
+async function downloadAll(onProgress) {
+  const res = await fetch('./assets.json', { cache: 'no-store' });
+  const list = await res.json();
+  await caches.delete('zai-tmp');
+  const tmp = await caches.open('zai-tmp');
+  let done = 0;
+  for (const path of list.files) {
+    const url = new URL(path, location.href).href;
+    const r = await fetch(url, { cache: 'reload' });
+    if (!r.ok) throw new Error('не скачалось: ' + path);
+    await tmp.put(url, r);
+    onProgress(++done / list.files.length);
+  }
+  // всё скачалось целиком — только теперь заменяем старую версию
+  const main = await caches.open(CACHE);
+  for (const req of await tmp.keys()) await main.put(req, await tmp.match(req));
+  await caches.delete('zai-tmp');
+  return list.version;
+}
+
+function registerSW() {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+
+async function ensureOffline() {
+  if (!('caches' in window)) return;
+  if (localStorage.getItem('zai-cached') === VERSION) return;
+  showScreen('loading');
+  const bar = $('#load-bar'), pct = $('#load-pct');
+  while (true) {
+    try {
+      const v = await downloadAll((p) => {
+        bar.style.width = Math.round(p * 100) + '%';
+        pct.textContent = Math.round(p * 100) + '%';
+      });
+      localStorage.setItem('zai-cached', v);
+      $('#load-title').textContent = 'Готово! Теперь можно играть без интернета 💛';
+      pct.textContent = '100%';
+      $('#load-go').classList.remove('hidden');
+      await new Promise((r) => ($('#load-go').onclick = r));
+      return;
+    } catch (e) {
+      $('#load-title').textContent = 'Нужен интернет, чтобы скачать игру в первый раз 🙏';
+      $('#load-retry').classList.remove('hidden');
+      await new Promise((r) => ($('#load-retry').onclick = r));
+      $('#load-retry').classList.add('hidden');
+      $('#load-title').textContent = 'Скачиваю всё, чтобы игра работала без интернета…';
+    }
+  }
+}
+
+// Тихая проверка обновлений (когда есть интернет)
+async function checkUpdate() {
+  if (!('caches' in window) || !navigator.onLine) return;
+  try {
+    const list = await (await fetch('./assets.json', { cache: 'no-store' })).json();
+    if (list.version === VERSION) return;
+    const v = await downloadAll(() => {});
+    localStorage.setItem('zai-cached', v);
+    toast('Есть обновление 🎁 — нажми, чтобы открыть', 0, () => location.reload());
+  } catch (e) {}
+}
+
+// ------------------------------------------------------------------ звук (простые «бипы», без файлов)
+let audio = null;
+function beep(freq = 660, dur = 0.08, type = 'square', vol = 0.05) {
+  if (!save.sound) return;
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, audio.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + dur);
+    o.connect(g).connect(audio.destination);
+    o.start(); o.stop(audio.currentTime + dur);
+  } catch (e) {}
+}
+const sfx = {
+  tap: () => { beep(720, 0.06); setTimeout(() => beep(960, 0.06), 60); },
+  happy: () => [660, 880, 1100].forEach((f, i) => setTimeout(() => beep(f, 0.07, 'triangle'), i * 70)),
+  kiss: () => { beep(1200, 0.05, 'sine', 0.08); setTimeout(() => beep(1500, 0.08, 'sine', 0.08), 70); },
+  hop: () => beep(500, 0.08, 'triangle'),
+  wrong: () => { beep(300, 0.12); setTimeout(() => beep(220, 0.15), 120); },
+};
+
+// ------------------------------------------------------------------ картинки
+const IMG = {};
+function loadImages() {
+  const names = ['nikita', 'nikita_blink', 'nikita_happy', 'milena', 'milena_blink', 'milena_happy',
+    'room_living', 'room_bedroom', 'bed_pillows', 'bed_blanket'];
+  return Promise.all(names.map((n) => new Promise((res) => {
+    const im = new Image();
+    im.onload = res; im.onerror = res;
+    im.src = `assets/${n}.png`;
+    IMG[n] = im;
+  })));
+}
+
+// ------------------------------------------------------------------ фразы
+let PH = null;
+const lastPhrase = {};
+function phrase(list, key) {
+  if (!list || !list.length) return '';
+  let p;
+  for (let i = 0; i < 5; i++) { p = pick(list); if (p !== lastPhrase[key] || list.length === 1) break; }
+  lastPhrase[key] = p;
+  return p;
+}
+
+// ------------------------------------------------------------------ особые даты
+function special() {
+  const d = now(), m = d.getMonth() + 1, day = d.getDate();
+  return {
+    anniversary: m === 12 && day === 27,
+    newYear: (m === 12 && day === 31) || (m === 1 && day <= 2),
+    nikitaBirthday: m === 3 && day === 6,
+    ourDay: day === 27,
+    winter: m === 12 || m <= 2,
+  };
+}
+const LETTER_DATE = new Date('2026-12-27T00:00:00');
+function letterOpen() { return now() >= LETTER_DATE; }
+
+// ------------------------------------------------------------------ сцена и персонажи
+const W = 160, H = 220;           // размер комнаты в «пикселях игры»
+const FEET = 210;                  // где стоят ноги
+const cv = $('#cv'), ctx = cv.getContext('2d');
+let scale = 1, offX = 0, offY = 0;
+let room = 'living';
+let sleeping = false;
+let particles = [];
+let lastInteract = Date.now();
+let sceneBusy = false;
+
+function makeChar(name, x) {
+  return {
+    name, x, y: FEET, dir: name === 'milena' ? 1 : -1,
+    target: null, onArrive: null, vy: 0, jump: 0,
+    expr: 'open', exprUntil: 0, blinkAt: Date.now() + rnd(1500, 4000), blinkUntil: 0,
+    phase: Math.random() * 1000, bubbleEl: null, bubbleUntil: 0, squish: 0,
+  };
+}
+const chars = { milena: makeChar('milena', 58), nikita: makeChar('nikita', 102) };
+const other = (c) => (c === chars.nikita ? chars.milena : chars.nikita);
+
+function resize() {
+  const st = $('#stage');
+  const dpr = window.devicePixelRatio || 1;
+  const w = st.clientWidth, h = st.clientHeight;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  scale = Math.max(1, Math.floor(Math.min(cv.width / W, cv.height / H)));
+  offX = Math.floor((cv.width - W * scale) / 2);
+  offY = Math.floor((cv.height - H * scale) / 2);
+}
+
+// перевод координат игры -> CSS-пиксели (для облачков)
+function toCss(x, y) {
+  const dpr = window.devicePixelRatio || 1;
+  return [(offX + x * scale) / dpr, (offY + y * scale) / dpr];
+}
+
+function say(c, text, ms = 3200, rare = false) {
+  if (!text) return;
+  if (c.bubbleEl) c.bubbleEl.remove();
+  const el = document.createElement('div');
+  el.className = 'bubble' + (rare ? ' rare' : '');
+  el.textContent = text;
+  $('#bubbles').appendChild(el);
+  c.bubbleEl = el; c.bubbleUntil = Date.now() + ms;
+}
+
+function setExpr(c, e, ms = 1500) { c.expr = e; c.exprUntil = Date.now() + ms; }
+function hop(c, power = 2.2) { if (c.jump === 0) { c.vy = -power; c.jump = 0.01; } }
+function walkTo(c, x) {
+  return new Promise((res) => { c.target = Math.max(18, Math.min(W - 18, x)); c.onArrive = res; });
+}
+
+// --- частицы: сердечки, «Z», ноты, звёздочки
+const GLYPH = {
+  heart: ['.XX.XX.', 'XXXXXXX', 'XXXXXXX', '.XXXXX.', '..XXX..', '...X...'],
+  small: ['X.X', 'XXX', '.X.'],
+  z: ['XXX', '..X', '.X.', 'X..', 'XXX'],
+  note: ['..XX', '..X.', '..X.', 'XXX.', 'XX..'],
+  star: ['.X.', 'XXX', '.X.'],
+};
+function burst(x, y, kind = 'heart', n = 5, color = '#e8486b') {
+  for (let i = 0; i < n; i++) {
+    particles.push({ x: x + rnd(-10, 10), y: y + rnd(-4, 4), vx: rnd(-0.25, 0.25), vy: rnd(-0.6, -0.3),
+      life: rnd(1.2, 2.0), age: 0, kind, color });
+  }
+}
+function drawGlyph(g, x, y, color, alpha = 1) {
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color;
+  const rows = GLYPH[g];
+  for (let j = 0; j < rows.length; j++)
+    for (let i = 0; i < rows[j].length; i++)
+      if (rows[j][i] === 'X') ctx.fillRect(offX + (Math.round(x) + i) * scale, offY + (Math.round(y) + j) * scale, scale, scale);
+  ctx.globalAlpha = 1;
+}
+
+// --- небо за окном спальни по реальным часам
+function skyColors(h) {
+  if (h >= 6 && h < 9) return ['#ffc9a8', '#a9d3f2', false];
+  if (h >= 9 && h < 17) return ['#8fc6f0', '#cde7fb', false];
+  if (h >= 17 && h < 20) return ['#8a6fc4', '#f6a77a', false];
+  return ['#141a36', '#2a3566', true];
+}
+function isNight() { const h = now().getHours(); return h >= 22 || h < 6; }
+
+function px(x, y, w, h, color) {
+  ctx.fillStyle = color;
+  ctx.fillRect(offX + x * scale, offY + y * scale, w * scale, h * scale);
+}
+
+function drawSky() {
+  const [top, bottom, night] = skyColors(now().getHours());
+  for (let y = 16; y < 108; y++) {
+    const t = (y - 16) / 92;
+    px(40, y, 80, 1, mix(top, bottom, t));
+  }
+  if (night) {
+    for (const [sx, sy] of [[50, 26], [66, 34], [95, 24], [108, 40], [88, 30], [58, 44]]) px(sx, sy, 1, 1, '#fff7d0');
+  }
+  // город вдали
+  const city = [[44, 70, 10], [54, 62, 8], [62, 74, 12], [74, 58, 9], [83, 68, 11], [94, 60, 7], [101, 72, 15]];
+  for (const [x, top2, w] of city) {
+    px(x, top2, w, 108 - top2, night ? '#232a48' : '#9fb3c9');
+    if (night) for (let yy = top2 + 3; yy < 104; yy += 5) for (let xx = x + 2; xx < x + w - 1; xx += 3)
+      if ((xx * 7 + yy * 3) % 5 < 2) px(xx, yy, 1, 2, '#ffd77a');
+  }
+}
+function mix(a, b, t) {
+  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+  const r = Math.round(((pa >> 16) & 255) * (1 - t) + ((pb >> 16) & 255) * t);
+  const g = Math.round(((pa >> 8) & 255) * (1 - t) + ((pb >> 8) & 255) * t);
+  const bl = Math.round((pa & 255) * (1 - t) + (pb & 255) * t);
+  return `rgb(${r},${g},${bl})`;
+}
+
+function drawImg(im, x, y, flip = false, sy = 1) {
+  if (!im || !im.width) return;
+  const w = im.width * scale, h = im.height * scale * sy;
+  const X = offX + Math.round(x) * scale, Y = offY + Math.round(y) * scale + (im.height * scale - h);
+  if (flip) {
+    ctx.save(); ctx.translate(X + w, Y); ctx.scale(-1, 1); ctx.drawImage(im, 0, 0, w, h); ctx.restore();
+  } else ctx.drawImage(im, X, Y, w, h);
+}
+
+function charImage(c) {
+  const t = Date.now();
+  let e = t < c.exprUntil ? c.expr : 'open';
+  if (e === 'open' && t < c.blinkUntil) e = 'blink';
+  return IMG[c.name + (e === 'open' ? '' : '_' + e)];
+}
+
+function drawChar(c) {
+  const im = charImage(c);
+  const t = Date.now();
+  const walking = c.target !== null;
+  const breathe = walking ? (Math.floor((t + c.phase) / 150) % 2) : (Math.floor((t + c.phase) / 900) % 2);
+  const sy = c.squish > 0 ? 0.92 : 1;
+  drawImg(im, c.x - 17, c.y - im.height + breathe + c.jump, c.dir < 0, sy);
+}
+
+function drawGarland() {
+  const cols = ['#e8486b', '#f0c75e', '#5fb36a', '#5b8fe0'];
+  for (let x = 4; x < W; x += 8) {
+    const y = 9 + Math.round(Math.sin(x / 13) * 2);
+    px(x, y - 1, 7, 1, '#3d5a3a');
+    const on = Math.floor(Date.now() / 500 + x) % 2;
+    px(x + 3, y, 2, 2, on ? cols[(x / 8) % 4 | 0] : '#ffffff');
+  }
+}
+
+function render() {
+  ctx.imageSmoothingEnabled = false;
+  // продолжаем комнату до краёв экрана: потолок сверху, стена по бокам, паркет снизу
+  const floorTop = offY + 150 * scale, roomBottom = offY + H * scale;
+  ctx.fillStyle = '#ece3d3'; ctx.fillRect(0, 0, cv.width, floorTop);
+  ctx.fillStyle = '#f4efe6'; ctx.fillRect(0, 0, cv.width, offY + 6 * scale);
+  ctx.fillStyle = '#c8925d'; ctx.fillRect(0, floorTop, cv.width, cv.height - floorTop);
+  ctx.fillStyle = '#a8743f';
+  for (let y = roomBottom; y < cv.height; y += 9 * scale) ctx.fillRect(0, y, cv.width, scale);
+  for (let y = floorTop; y < roomBottom; y += 7 * scale) { ctx.fillRect(0, y, offX, scale); ctx.fillRect(offX + W * scale, y, cv.width, scale); }
+  const sp = special();
+  if (room === 'bedroom') {
+    drawSky();
+    drawImg(IMG.room_bedroom, 0, 0);
+    drawImg(IMG.bed_pillows, 0, 0);
+    if (sleeping) {
+      // головы на подушках, глазки закрыты
+      const m = IMG.milena_blink, n = IMG.nikita_blink;
+      if (m.width) ctx.drawImage(m, 0, 0, 34, 30, offX + 70 * scale, offY + 128 * scale, 34 * scale, 30 * scale);
+      if (n.width) ctx.drawImage(n, 0, 0, 34, 30, offX + 104 * scale, offY + 126 * scale, 34 * scale, 30 * scale);
+    }
+    drawImg(IMG.bed_blanket, 0, 0);
+  } else {
+    drawImg(IMG.room_living, 0, 0);
+  }
+  if (sp.anniversary || sp.newYear || sp.winter) drawGarland();
+  if (!sleeping) {
+    const list = [chars.milena, chars.nikita].sort((a, b) => a.y - b.y);
+    list.forEach(drawChar);
+  }
+  // частицы
+  for (const p of particles) {
+    const a = Math.max(0, 1 - p.age / p.life);
+    drawGlyph(p.kind, p.x, p.y, p.color, a);
+  }
+  // ночь: затемнение и тёплый свет ламп
+  const night = sleeping || isNight();
+  if (night) {
+    ctx.fillStyle = sleeping ? 'rgba(15,18,50,0.55)' : 'rgba(25,30,70,0.30)';
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    const lx = room === 'bedroom' ? 14 : 82, ly = room === 'bedroom' ? 54 : 50;
+    const [cx, cy] = [offX + lx * scale, offY + ly * scale];
+    const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, 60 * scale);
+    g.addColorStop(0, 'rgba(255,214,140,0.35)'); g.addColorStop(1, 'rgba(255,214,140,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height);
+  }
+  // облачки над головами
+  for (const c of Object.values(chars)) {
+    if (!c.bubbleEl) continue;
+    if (Date.now() > c.bubbleUntil) { c.bubbleEl.remove(); c.bubbleEl = null; continue; }
+    let [bx, by] = sleeping ? toCss(c === chars.milena ? 87 : 121, 124) : toCss(c.x, c.y - 50 + c.jump);
+    const half = c.bubbleEl.offsetWidth / 2, maxX = $('#stage').clientWidth - half - 6;
+    bx = Math.max(half + 6, Math.min(maxX, bx));
+    c.bubbleEl.style.left = bx + 'px'; c.bubbleEl.style.top = Math.max(c.bubbleEl.offsetHeight + 4, by) + 'px';
+  }
+}
+
+let lastT = performance.now();
+function update() {
+  const t = performance.now();
+  const dt = Math.min(0.05, (t - lastT) / 1000);
+  lastT = t;
+  const nowMs = Date.now();
+  for (const c of Object.values(chars)) {
+    if (nowMs > c.blinkAt) { c.blinkUntil = nowMs + 140; c.blinkAt = nowMs + rnd(2000, 5000); }
+    if (c.target !== null) {
+      const d = c.target - c.x;
+      c.dir = d > 0 ? 1 : -1;
+      const step = 26 * dt;
+      if (Math.abs(d) <= step) {
+        c.x = c.target; c.target = null;
+        const f = c.onArrive; c.onArrive = null; if (f) f();
+      } else c.x += Math.sign(d) * step;
+    }
+    if (c.jump !== 0) {
+      c.vy += 9 * dt; c.jump += c.vy * dt * 10;
+      if (c.jump >= 0) { c.jump = 0; c.vy = 0; }
+    }
+    if (c.squish > 0) c.squish -= dt;
+  }
+  for (const p of particles) { p.age += dt; p.x += p.vx; p.y += p.vy * 0.6; }
+  particles = particles.filter((p) => p.age < p.life);
+  if (sleeping && Math.random() < dt * 1.2) {
+    particles.push({ x: rnd(92, 132), y: 124, vx: rnd(0.05, 0.15), vy: -0.35, life: 2.5, age: 0, kind: 'z', color: '#dfe6ff' });
+    if (Math.random() < 0.35) burst(112, 120, 'heart', 1, '#ff7a9a');
+  }
+}
+
+function loop() { update(); render(); requestAnimationFrame(loop); }
+
+// ------------------------------------------------------------------ тапы
+function hitChar(lx, ly) {
+  const list = [chars.nikita, chars.milena].sort((a, b) => b.y - a.y);
+  for (const c of list) {
+    const im = charImage(c);
+    const top = c.y - im.height;
+    if (lx >= c.x - 14 && lx <= c.x + 14 && ly >= top && ly <= c.y) {
+      return { c, zone: ly < top + 28 ? 'head' : 'body' };
+    }
+  }
+  return null;
+}
+
+let lastTap = { t: 0, c: null };
+let holdTimer = null;
+function onPointerDown(ev) {
+  ev.preventDefault();
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const lx = ((ev.clientX - r.left) * dpr - offX) / scale;
+  const ly = ((ev.clientY - r.top) * dpr - offY) / scale;
+  lastInteract = Date.now();
+  if (sleeping) { wakeUp(); return; }
+  const hit = hitChar(lx, ly);
+  if (!hit) return;
+  const { c, zone } = hit;
+  // долгое нажатие = обнимашки
+  clearTimeout(holdTimer);
+  holdTimer = setTimeout(() => { holdTimer = null; hugScene(); }, 650);
+  const t = Date.now();
+  if (lastTap.c === c && t - lastTap.t < 320) { // двойной тап = поцелуй в щёчку
+    clearTimeout(holdTimer); holdTimer = null;
+    lastTap = { t: 0, c: null };
+    kissScene(other(c), c);
+    return;
+  }
+  lastTap = { t, c };
+  tapReaction(c, zone);
+}
+function onPointerUp() { if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } }
+
+function tapReaction(c, zone) {
+  save.taps++; persist();
+  sfx.tap();
+  const P = PH[c.name];
+  const rare = Math.random() < (PH.rareChance || 0.04);
+  c.squish = 0.15;
+  if (rare) {
+    setExpr(c, 'happy', 2500); burst(c.x, c.y - 50, 'star', 6, '#f0c75e');
+    say(c, phrase(P.rare, c.name + 'r'), 4500, true); sfx.happy();
+    return;
+  }
+  if (zone === 'head') {
+    setExpr(c, 'happy', 1800); burst(c.x, c.y - 48, 'heart', 3);
+    say(c, Math.random() < 0.5 ? phrase(P.head, c.name + 'h') : phrase(P.tap, c.name + 't'));
+  } else {
+    hop(c); setExpr(c, 'happy', 1200); sfx.hop();
+    say(c, Math.random() < 0.5 ? phrase(P.tickle, c.name + 'k') : phrase(P.tap, c.name + 't'));
+  }
+}
+
+// ------------------------------------------------------------------ сценки
+async function hugScene() {
+  if (sceneBusy || sleeping) return;
+  sceneBusy = true;
+  const m = chars.milena, n = chars.nikita;
+  const mid = (m.x + n.x) / 2;
+  await Promise.all([walkTo(m, mid - 9), walkTo(n, mid + 9)]);
+  m.dir = 1; n.dir = -1;
+  setExpr(m, 'happy', 2600); setExpr(n, 'happy', 2600);
+  burst(mid, FEET - 50, 'heart', 8); sfx.happy();
+  say(m, pick(['обнимашкиии 🤗', 'зяинька 💛', 'не отпущу!']), 2400);
+  save.hugs++; persist();
+  await sleep(2600);
+  await Promise.all([walkTo(m, mid - 22), walkTo(n, mid + 22)]);
+  sceneBusy = false;
+}
+
+async function kissScene(from, to) {
+  if (sceneBusy || sleeping) return;
+  sceneBusy = true;
+  await walkTo(from, to.x + (from.x < to.x ? -12 : 12));
+  from.dir = to.x > from.x ? 1 : -1;
+  hop(from, 1.6); sfx.kiss();
+  setExpr(from, 'happy', 2000); setExpr(to, 'happy', 2200);
+  burst(to.x, to.y - 50, 'heart', 6, '#ff5c86');
+  say(to, to.name === 'nikita' ? pick(['🥺💛', 'заи...', 'ещё!!']) : pick(['хихи 🥰', 'зяи 💛', 'мур']), 2400);
+  await sleep(1800);
+  await walkTo(from, from.x + (from.x < to.x ? -14 : 14));
+  sceneBusy = false;
+}
+
+async function pokeScene() {
+  const m = chars.milena, n = chars.nikita;
+  await walkTo(n, m.x + (n.x > m.x ? 13 : -13));
+  n.dir = m.x > n.x ? 1 : -1;
+  say(n, 'тык 👉', 1400); sfx.tap();
+  await sleep(500);
+  hop(m, 1.8); setExpr(m, 'blink', 800);
+  say(m, 'ну заи! 😤', 1600);
+  await sleep(1600);
+  setExpr(m, 'happy', 1800); setExpr(n, 'happy', 1800);
+  say(m, 'ахахах 😆', 1600);
+  await sleep(1400);
+}
+
+async function chatScene() {
+  const [a, b] = pick(PH.chat);
+  const m = chars.milena, n = chars.nikita;
+  m.dir = n.x > m.x ? 1 : -1; n.dir = -m.dir;
+  say(m, a, 2800); setExpr(m, 'happy', 1200);
+  await sleep(2400);
+  say(n, b, 2800); setExpr(n, 'happy', 1500);
+  await sleep(2400);
+}
+
+async function danceScene() {
+  const m = chars.milena, n = chars.nikita;
+  say(m, 'танцуем! 💃', 1500);
+  for (let i = 0; i < 6; i++) {
+    hop(i % 2 ? m : n, 1.8);
+    burst(i % 2 ? m.x : n.x, FEET - 52, 'note', 1, '#7a5cc9');
+    beep([523, 659, 784, 659, 523, 784][i], 0.1, 'triangle');
+    await sleep(420);
+    (i % 2 ? m : n).dir *= -1;
+  }
+  setExpr(m, 'happy', 1500); setExpr(n, 'happy', 1500);
+}
+
+async function waveScene() {
+  const m = chars.milena, n = chars.nikita;
+  hop(m); await sleep(150); hop(n);
+  say(m, pick(['👋 заи!', 'мы тут!', 'привееет']), 2000);
+  setExpr(m, 'happy', 1800); setExpr(n, 'happy', 1800);
+  await sleep(1800);
+}
+
+async function wanderScene() {
+  await Promise.all([walkTo(chars.milena, rnd(25, 80)), walkTo(chars.nikita, rnd(80, 135))]);
+  if (chars.milena.x > chars.nikita.x - 20) await walkTo(chars.nikita, chars.milena.x + 24);
+}
+
+async function nightScene() {
+  const c = pick([chars.milena, chars.nikita]);
+  setExpr(c, 'blink', 1500);
+  say(c, phrase(PH.night, 'night'), 3000);
+  await sleep(3000);
+}
+
+async function randomScene() {
+  if (sceneBusy || sleeping) return;
+  sceneBusy = true;
+  try {
+    if (isNight() && Math.random() < 0.5) await nightScene();
+    else {
+      const s = pick([pokeScene, chatScene, danceScene, waveScene, wanderScene, wanderScene, null, null]);
+      if (s) await s();
+      else { sceneBusy = false; return hugScene(); }
+    }
+  } finally { sceneBusy = false; }
+}
+
+function sceneTimer() {
+  const every = (PH.sceneEverySec || 20) * 1000;
+  setInterval(() => {
+    if (document.hidden) return;
+    if (Date.now() - lastInteract > 6000 && Math.random() < 0.8) randomScene();
+  }, every);
+}
+
+// ------------------------------------------------------------------ сон
+function goSleep() {
+  if (sleeping) return wakeUp();
+  if (room !== 'bedroom') switchRoom('bedroom');
+  sleeping = true; save.sleeps++; persist();
+  $('#btn-sleep').innerHTML = '☀️<span>Разбудить</span>';
+  say(chars.milena, phrase(PH.sleep, 'sleep'), 3500);
+  burst(110, 125, 'heart', 6);
+  sfx.happy();
+}
+function wakeUp() {
+  sleeping = false;
+  $('#btn-sleep').innerHTML = '🌙<span>Спать</span>';
+  chars.milena.x = 40; chars.nikita.x = 72;
+  hop(chars.milena); hop(chars.nikita);
+  say(chars.nikita, phrase(PH.wake, 'wake'), 2500);
+}
+
+function switchRoom(r) {
+  room = r;
+  document.querySelectorAll('#nav [data-room]').forEach((b) => b.classList.toggle('on', b.dataset.room === r));
+  $('#btn-sleep').classList.toggle('hidden', r !== 'bedroom');
+  if (r !== 'bedroom' && sleeping) wakeUp();
+  if (r === 'bedroom') { chars.milena.x = 36; chars.nikita.x = 68; }
+  else { chars.milena.x = 58; chars.nikita.x = 102; }
+  chars.milena.target = chars.nikita.target = null;
+}
+
+// ------------------------------------------------------------------ письмо к годовщине
+const LETTER = `Заи, мы уже целый год вместе, чего только не произошло с нами, и где мы только уже не побывали с тобой, я не знаю почему но тебе я открылся так как никому не открывался в жизни, я не преувеличиваю, ты мой самый близкий человек, я надеюсь мы с тобой вместе навсегда, пройдем и преодолеем все трудности перед нами, я очень сильно тебя люблю,тиюбескаю, love. Ты моя самая миленькая, красивая и умная женщина, и очень мне дорога! люблю тебя...`;
+
+function openLetter() {
+  const body = $('#letter-body');
+  if (letterOpen()) {
+    body.innerHTML = '<h2>Наш первый год 💛</h2><p class="small" style="text-align:center">27.12.2025 — 27.12.2026</p>';
+    const p = document.createElement('p'); p.textContent = LETTER; body.appendChild(p);
+    save.letterRead = true; persist();
+    $('#btn-letter').classList.remove('glow');
+    burst(80, 100, 'heart', 12);
+  } else {
+    const days = Math.ceil((LETTER_DATE - now()) / 86400000);
+    body.innerHTML = `<h2>💌 Письмо запечатано</h2><p style="text-align:center">Оно откроется 27 декабря.<br>Осталось дней: <b>${days}</b><br><br>Не подглядывай, зяинька 😏</p>`;
+  }
+  $('#letter').classList.remove('hidden');
+}
+
+// ------------------------------------------------------------------ настройки
+function setupSettings() {
+  const upd = () => { $('#set-sound').textContent = save.sound ? '🔊 Звук: вкл' : '🔇 Звук: выкл'; };
+  upd();
+  $('#set-version').textContent = 'Версия игры: ' + VERSION;
+  $('#btn-settings').onclick = () => $('#settings').classList.remove('hidden');
+  $('#set-sound').onclick = () => { save.sound = !save.sound; persist(); upd(); };
+  $('#set-backup').onclick = async () => {
+    const data = JSON.stringify({ app: 'zai', version: VERSION, date: new Date().toISOString(), save }, null, 1);
+    const file = new File([data], 'my-vdvoyom-kopiya.json', { type: 'application/json' });
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: 'Копия «Мы вдвоём»' });
+        return;
+      }
+    } catch (e) { if (e.name === 'AbortError') return; }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+  };
+  $('#set-restore').onclick = () => $('#restore-file').click();
+  $('#restore-file').onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const j = JSON.parse(await f.text());
+      if (j.app !== 'zai') throw 0;
+      save = { ...DEFAULT_SAVE, ...j.save }; persist();
+      toast('Восстановлено 💛'); setTimeout(() => location.reload(), 1200);
+    } catch (err) { toast('Это не тот файл 🙈'); }
+  };
+  $('#set-reset').onclick = () => {
+    if (!confirm('Точно начать заново? Прогресс сотрётся.')) return;
+    if (!confirm('Совсем-совсем точно? 🥺')) return;
+    localStorage.removeItem(SAVE_KEY); location.reload();
+  };
+  document.querySelectorAll('[data-close]').forEach((b) => (b.onclick = () => b.closest('.modal').classList.add('hidden')));
+}
+
+// ------------------------------------------------------------------ опрос при первом входе
+function checkAnswer(s) {
+  const months = { 'янв': 1, 'фев': 2, 'мар': 3, 'апр': 4, 'мая': 5, 'май': 5, 'июн': 6, 'июл': 7, 'авг': 8, 'сен': 9, 'окт': 10, 'ноя': 11, 'дек': 12 };
+  s = s.toLowerCase().trim();
+  for (const [k, v] of Object.entries(months)) if (s.includes(k)) s = s.replace(new RegExp(k + '[а-я]*'), ' ' + v + ' ');
+  const nums = s.match(/\d+/g) || [];
+  if (nums.length === 1 && nums[0].length >= 6) { const x = nums[0]; nums.splice(0, 1, x.slice(0, 2), x.slice(2, 4), x.slice(4)); }
+  if (nums.length < 3) return false;
+  const [d, m, y] = nums.map(Number);
+  return d === 27 && m === 12 && (y === 2025 || y === 25);
+}
+
+function runQuiz() {
+  return new Promise((resolve) => {
+    showScreen('quiz');
+    const inp = $('#quiz-input'), img = $('#quiz-char'), bub = $('#quiz-bubble');
+    const submit = () => {
+      if (checkAnswer(inp.value)) {
+        img.src = 'assets/nikita_happy.png';
+        bub.textContent = 'правильно, зяинька! 💛 заходи';
+        sfx.happy();
+        save.quizDone = true; persist();
+        setTimeout(resolve, 1400);
+      } else {
+        img.src = 'assets/nikita_blink.png';
+        bub.textContent = 'заи!! 😤 попробуй ещё';
+        sfx.wrong();
+        inp.classList.remove('shake'); void inp.offsetWidth; inp.classList.add('shake');
+        setTimeout(() => (img.src = 'assets/nikita.png'), 900);
+      }
+    };
+    $('#quiz-ok').onclick = submit;
+    inp.onkeydown = (e) => { if (e.key === 'Enter') submit(); };
+  });
+}
+
+// ------------------------------------------------------------------ приветствие при входе
+function greet() {
+  const sp = special(), h = now().getHours();
+  const away = save.lastVisit ? Date.now() - save.lastVisit : 0;
+  let text, who = chars.milena;
+  if (sp.anniversary) { text = phrase(PH.anniversary, 'ann'); burst(80, 120, 'heart', 14); }
+  else if (sp.newYear) text = phrase(PH.newYear, 'ny');
+  else if (sp.nikitaBirthday) { text = phrase(PH.nikitaBirthday, 'nb'); who = chars.nikita; }
+  else if (away > 12 * 3600 * 1000) { text = phrase(PH.missed, 'missed'); hop(chars.milena); hop(chars.nikita); }
+  else if (h >= 6 && h < 11) text = phrase(PH.morning, 'morning');
+  else if (isNight()) text = phrase(PH.night, 'night');
+  else if (sp.ourDay) text = phrase(PH.ourDay, 'od');
+  else text = pick(['заи, привет! 💛', 'ура, ты пришла!', 'привет, зяинька 🥰']);
+  setTimeout(() => say(who, text, 3800), 600);
+  save.lastVisit = Date.now(); persist();
+  if (letterOpen() && !save.letterRead) {
+    $('#btn-letter').classList.add('glow');
+    setTimeout(() => toast('💌 Тебе письмо! Нажми «Письмо» внизу', 5000), 4500);
+  }
+}
+
+// ------------------------------------------------------------------ запуск
+async function startGame() {
+  showScreen('game');
+  await loadImages();
+  resize();
+  window.addEventListener('resize', resize);
+  cv.addEventListener('pointerdown', onPointerDown);
+  window.addEventListener('pointerup', onPointerUp);
+  window.addEventListener('pointercancel', onPointerUp);
+  document.querySelectorAll('#nav [data-room]').forEach((b) => (b.onclick = () => switchRoom(b.dataset.room)));
+  $('#btn-sleep').onclick = goSleep;
+  $('#btn-letter').onclick = openLetter;
+  setupSettings();
+  loop();
+  greet();
+  sceneTimer();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { save.lastVisit = Date.now(); persist(); } });
+  setTimeout(checkUpdate, 3000);
+}
+
+async function boot() {
+  registerSW();
+  // Обычная вкладка Safari на iPhone — сначала просим добавить на экран «Домой»
+  if (isIOS && !isStandalone && !sessionStorage.getItem('skipInstall')) {
+    showScreen('install');
+    await new Promise((r) => ($('#install-skip').onclick = () => { sessionStorage.setItem('skipInstall', '1'); r(); }));
+  }
+  await ensureOffline();
+  try { PH = await (await fetch('./phrases.json')).json(); }
+  catch (e) { PH = { nikita: { tap: ['заи 💛'] }, milena: { tap: ['зяи 💛'] }, chat: [['💛', '💛']] }; }
+  if (!save.quizDone) await runQuiz();
+  startGame();
+}
+
+boot();

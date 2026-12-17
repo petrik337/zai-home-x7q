@@ -1,0 +1,24 @@
+{
+ "version": "1.0.0",
+ "files": [
+  "./",
+  "./assets/bed_blanket.png",
+  "./assets/bed_pillows.png",
+  "./assets/icon-180.png",
+  "./assets/icon-192.png",
+  "./assets/icon-512.png",
+  "./assets/milena.png",
+  "./assets/milena_blink.png",
+  "./assets/milena_happy.png",
+  "./assets/nikita.png",
+  "./assets/nikita_blink.png",
+  "./assets/nikita_happy.png",
+  "./assets/room_bedroom.png",
+  "./assets/room_living.png",
+  "./index.html",
+  "./js/main.js",
+  "./manifest.webmanifest",
+  "./phrases.json",
+  "./style.css"
+ ]
+}
