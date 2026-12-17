@@ -2,7 +2,7 @@
    Весь код игры в одном файле, разбит на разделы с комментариями.
    ВАЖНО: при каждом обновлении увеличь VERSION (и в tools/make-assets.mjs оно подхватится само). */
 'use strict';
-const VERSION = '1.0.3';
+const VERSION = '1.1.0';
 
 // ------------------------------------------------------------------ утилиты
 const $ = (s) => document.querySelector(s);
@@ -40,10 +40,13 @@ function toast(text, ms = 3000, onClick) {
 // Всё хранится только в телефоне (localStorage). Никуда не отправляется.
 const SAVE_KEY = 'zai-save-v1';
 const DEFAULT_SAVE = { quizDone: false, lastVisit: 0, sound: true, letterRead: false, taps: 0, hugs: 0, sleeps: 0,
-  lights: { 'living:globe': true, 'living:floor': true, 'bedroom:globe': true, 'bedroom:floor': true } };
+  lights: { 'living:globe': true, 'living:floor': true, 'bedroom:globe': true, 'bedroom:floor': true },
+  needs: { milena: { food: 85, drink: 85, love: 85 }, nikita: { food: 85, drink: 85, love: 85 } }, needsAt: 0 };
 let save = { ...DEFAULT_SAVE };
 try { Object.assign(save, JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch (e) {}
 save.lights = { ...DEFAULT_SAVE.lights, ...(save.lights || {}) };
+save.needs = save.needs || {};
+for (const n of ['milena', 'nikita']) save.needs[n] = { ...DEFAULT_SAVE.needs[n], ...(save.needs[n] || {}) };
 function persist() { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); }
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
@@ -361,7 +364,9 @@ function drawChar(c) {
   const walking = c.target !== null;
   const breathe = walking ? (Math.floor((t + c.phase) / 150) % 2) : (Math.floor((t + c.phase) / 900) % 2);
   const sy = c.squish > 0 ? 0.92 : 1;
-  drawImg(im, c.x - 17, c.y - im.height + breathe + c.jump, c.dir < 0, sy);
+  const lift = c.dragging ? -4 : 0;
+  if (c.dragging) px(c.x - 9, c.y - 1, 18, 2, 'rgba(0,0,0,0.18)'); // тень
+  drawImg(im, c.x - 17, c.y - im.height + (c.dragging ? 0 : breathe) + c.jump + lift, c.dir < 0, sy);
 }
 
 function drawGarland() {
@@ -389,13 +394,20 @@ function render() {
     drawSky();
     drawImg(IMG.room_bedroom, 0, 0);
     drawImg(IMG.bed_pillows, 0, 0);
-    if (sleeping) {
+    if (sleeping && Date.now() < loveUntil) {
+      drawImg(IMG.bed_blanket, 0, 0);
+      // одеяло шевелится — они спрятались под ним
+      const w = Math.floor(Date.now() / 260) % 3;
+      px(84, 148 - w, 50, 9 + w, '#b9b8c2');
+      px(88, 146 - w, 42, 2, '#c6c5ce');
+      px(84, 148 - w, 50, 1, '#d4d3db');
+    } else if (sleeping) {
       // головы на подушках, глазки закрыты
       const m = IMG.milena_blink, n = IMG.nikita_blink;
       if (m.width) ctx.drawImage(m, 0, 0, 34, 30, offX + 70 * scale, offY + 128 * scale, 34 * scale, 30 * scale);
       if (n.width) ctx.drawImage(n, 0, 0, 34, 30, offX + 104 * scale, offY + 126 * scale, 34 * scale, 30 * scale);
-    }
-    drawImg(IMG.bed_blanket, 0, 0);
+      drawImg(IMG.bed_blanket, 0, 0);
+    } else drawImg(IMG.bed_blanket, 0, 0);
   } else {
     drawImg(IMG.room_living, 0, 0);
   }
@@ -430,13 +442,27 @@ function render() {
     ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height);
   }
   // облачки над головами
-  for (const c of Object.values(chars)) {
+  const placed = [];
+  const stageW = $('#stage').clientWidth;
+  const order = Object.values(chars).sort((a, b) => a.x - b.x);
+  for (const c of order) {
     if (!c.bubbleEl) continue;
     if (Date.now() > c.bubbleUntil) { c.bubbleEl.remove(); c.bubbleEl = null; continue; }
     let [bx, by] = sleeping ? toCss(c === chars.milena ? 87 : 121, 124) : toCss(c.x, c.y - 50 + c.jump);
-    const half = c.bubbleEl.offsetWidth / 2, maxX = $('#stage').clientWidth - half - 6;
-    bx = Math.max(half + 6, Math.min(maxX, bx));
-    c.bubbleEl.style.left = bx + 'px'; c.bubbleEl.style.top = Math.max(c.bubbleEl.offsetHeight + 4, by) + 'px';
+    const w = c.bubbleEl.offsetWidth, h = c.bubbleEl.offsetHeight, half = w / 2;
+    bx = Math.max(half + 6, Math.min(stageW - half - 6, bx));
+    // если облачко налезает на соседнее — сдвигаем вправо, а если не влезает — поднимаем выше
+    for (const p of placed) {
+      const overlapX = bx - half < p.x + p.w / 2 + 4 && bx + half > p.x - p.w / 2 - 4;
+      const overlapY = by - h < p.y && by > p.y - p.h;
+      if (overlapX && overlapY) {
+        const nx = p.x + p.w / 2 + 6 + half;
+        if (nx + half <= stageW - 6) bx = nx; else by = p.y - p.h - 8;
+      }
+    }
+    by = Math.max(h + 4, by);
+    placed.push({ x: bx, y: by, w, h });
+    c.bubbleEl.style.left = bx + 'px'; c.bubbleEl.style.top = by + 'px';
   }
 }
 
@@ -448,7 +474,7 @@ function update() {
   const nowMs = Date.now();
   for (const c of Object.values(chars)) {
     if (nowMs > c.blinkAt) { c.blinkUntil = nowMs + 140; c.blinkAt = nowMs + rnd(2000, 5000); }
-    if (c.target !== null) {
+    if (c.target !== null && !c.dragging) {
       const d = c.target - c.x;
       c.dir = d > 0 ? 1 : -1;
       const step = 26 * dt;
@@ -465,7 +491,17 @@ function update() {
   }
   for (const p of particles) { p.age += dt; p.x += p.vx; p.y += p.vy * 0.6; }
   particles = particles.filter((p) => p.age < p.life);
-  if (sleeping && Math.random() < dt * 1.2) {
+  // сердечки из-под одеяла
+  if (sleeping && nowMs < loveUntil) {
+    if (Math.random() < dt * 4) burst(rnd(90, 128), 144, 'heart', 1, pick(['#ff5c86', '#e8486b', '#ff9db2']));
+  } else if (loveUntil && nowMs >= loveUntil) {
+    loveUntil = 0;
+    for (const n of ['milena', 'nikita']) save.needs[n].love = 100;
+    persist();
+    say(chars.milena, phrase(PH.afterLove, 'al'), 4000);
+  }
+  updateNeeds(dt);
+  if (sleeping && nowMs >= loveUntil && Math.random() < dt * 1.2) {
     particles.push({ x: rnd(92, 132), y: 124, vx: rnd(0.05, 0.15), vy: -0.35, life: 2.5, age: 0, kind: 'z', color: '#dfe6ff' });
     if (Math.random() < 0.35) burst(112, 120, 'heart', 1, '#ff7a9a');
   }
@@ -488,13 +524,25 @@ function hitChar(lx, ly) {
 
 let lastTap = { t: 0, c: null };
 let holdTimer = null;
+let drag = null;           // { c, zone, sx, sy, moved, held }
+const BED = [58, 118, 158, 198]; // где кровать (в координатах комнаты)
+
+function toLogical(clientX, clientY) {
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  return [((clientX - r.left) * dpr - offX) / scale, ((clientY - r.top) * dpr - offY) / scale];
+}
+
 function onPointerDown(ev) {
   ev.preventDefault();
-  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-  const lx = ((ev.clientX - r.left) * dpr - offX) / scale;
-  const ly = ((ev.clientY - r.top) * dpr - offY) / scale;
+  const [lx, ly] = toLogical(ev.clientX, ev.clientY);
   lastInteract = Date.now();
-  if (sleeping) { const l = hitLamp(lx, ly); if (l) toggleLamp(l); else wakeUp(); return; }
+  if (sleeping) {
+    const l = hitLamp(lx, ly);
+    if (l) toggleLamp(l);
+    else if (Date.now() < loveUntil) say(chars.milena, phrase(PH.peek, 'peek'), 1800);
+    else wakeUp();
+    return;
+  }
   const hit = hitChar(lx, ly);
   if (!hit) {
     const lamp = hitLamp(lx, ly);
@@ -503,21 +551,53 @@ function onPointerDown(ev) {
     if (room === 'living' && lx >= 10 && lx <= 46 && ly >= 78 && ly <= 110) computerScene();
     return;
   }
-  const { c, zone } = hit;
-  // долгое нажатие = обнимашки
+  drag = { c: hit.c, zone: hit.zone, sx: ev.clientX, sy: ev.clientY, moved: false, held: false, dy: hit.c.y - ly };
+  cv.setPointerCapture && cv.setPointerCapture(ev.pointerId);
+  // долгое нажатие (не двигая палец) = обнимашки
   clearTimeout(holdTimer);
-  holdTimer = setTimeout(() => { holdTimer = null; hugScene(); }, 650);
-  const t = Date.now();
-  if (lastTap.c === c && t - lastTap.t < 320) { // двойной тап = поцелуй в щёчку
+  holdTimer = setTimeout(() => { holdTimer = null; if (drag && !drag.moved) { drag.held = true; hugScene(); } }, 650);
+}
+
+function onPointerMove(ev) {
+  if (!drag) return;
+  const c = drag.c;
+  if (!drag.moved && Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) > 8) {
+    drag.moved = true;
     clearTimeout(holdTimer); holdTimer = null;
+    c.dragging = true; c.target = null;
+    setExpr(c, 'happy', 60000);
+    if (Math.random() < 0.5) say(c, phrase(PH.drag, 'drag'), 1500);
+  }
+  if (!drag.moved) return;
+  const [lx, ly] = toLogical(ev.clientX, ev.clientY);
+  c.dir = lx > c.x ? 1 : lx < c.x ? -1 : c.dir;
+  c.x = Math.max(14, Math.min(W - 14, lx));
+  c.y = Math.max(168, Math.min(214, ly + drag.dy));
+  lastInteract = Date.now();
+}
+
+function onPointerUp(ev) {
+  if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+  if (!drag) return;
+  const d = drag; drag = null;
+  const c = d.c;
+  if (d.moved) {
+    c.dragging = false; c.exprUntil = 0;
+    const [lx, ly] = toLogical(ev.clientX, ev.clientY);
+    if (room === 'bedroom' && lx >= BED[0] && lx <= BED[2] && ly >= BED[1] && ly <= BED[3]) { goSleep(); return; }
+    hop(c, 1.4); sfx.hop();
+    return;
+  }
+  if (d.held) return;
+  const t = Date.now();
+  if (lastTap.c === c && t - lastTap.t < 350) { // двойной тап = поцелуй в щёчку
     lastTap = { t: 0, c: null };
     kissScene(other(c), c);
     return;
   }
   lastTap = { t, c };
-  tapReaction(c, zone);
+  tapReaction(c, d.zone);
 }
-function onPointerUp() { if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } }
 
 function tapReaction(c, zone) {
   save.taps++; persist();
@@ -648,7 +728,13 @@ async function randomScene() {
   if (sceneBusy || sleeping) return;
   sceneBusy = true;
   try {
-    if (isNight() && Math.random() < 0.5) await nightScene();
+    const low = lowestNeed();
+    if (low && Math.random() < 0.6) {
+      const c = chars[low.who];
+      say(c, phrase(PH[{ food: 'hungry', drink: 'thirsty', love: 'lonely' }[low.k]], low.k + low.who), 3000);
+      if (low.k === 'love') await walkTo(c, other(c).x + (c.x < other(c).x ? -16 : 16));
+      await sleep(2500);
+    } else if (isNight() && Math.random() < 0.5) await nightScene();
     else {
       const s = pick([pokeScene, chatScene, danceScene, waveScene, wanderScene, wanderScene, null, null]);
       if (s) await s();
@@ -665,20 +751,131 @@ function sceneTimer() {
   }, every);
 }
 
+// ------------------------------------------------------------------ потребности: сытость, жажда, любовь
+// Убывают даже когда игра закрыта (по часам телефона). Никто не болеет — просто просят внимания.
+const NEED_PER_HOUR = { food: 9, drink: 12, love: 14 };
+let needsSaveT = 0;
+function updateNeeds(dt) {
+  const t = Date.now();
+  if (!save.needsAt) save.needsAt = t;
+  const hours = (t - save.needsAt) / 3600000;
+  save.needsAt = t;
+  for (const n of ['milena', 'nikita']) for (const k of ['food', 'drink', 'love'])
+    save.needs[n][k] = Math.max(0, save.needs[n][k] - NEED_PER_HOUR[k] * hours);
+  // стоят рядом — любовь восполняется
+  const m = chars.milena, k = chars.nikita;
+  if (!sleeping && Math.abs(m.x - k.x) < 30 && Math.abs(m.y - k.y) < 14) {
+    for (const n of ['milena', 'nikita']) save.needs[n].love = Math.min(100, save.needs[n].love + 7 * dt);
+    if (Math.random() < dt * 0.9) burst((m.x + k.x) / 2, Math.min(m.y, k.y) - 50, 'small', 1, '#ff5c86');
+  }
+  if (t - needsSaveT > 5000) { needsSaveT = t; persist(); }
+  if (t - (updateNeeds.uiT || 0) > 300) { updateNeeds.uiT = t; renderBars(); }
+}
+function lowestNeed() {
+  let best = null;
+  for (const who of ['milena', 'nikita']) for (const k of ['food', 'drink', 'love']) {
+    const v = save.needs[who][k];
+    if (v < 30 && (!best || v < best.v)) best = { who, k, v };
+  }
+  return best;
+}
+function setupBars() {
+  for (const who of ['milena', 'nikita']) {
+    const box = $('#bars-' + who);
+    box.innerHTML = `<div class="who">${who === 'milena' ? 'Милена' : 'Никита'}</div>` +
+      [['food', 'burger'], ['drink', 'cup'], ['love', 'heart']].map(([k, ic]) =>
+        `<div class="row"><img src="assets/icons/${ic}.png" alt=""><div class="track"><div class="fill ${k}" data-k="${k}"></div></div></div>`).join('');
+  }
+  renderBars();
+}
+function renderBars() {
+  for (const who of ['milena', 'nikita']) {
+    document.querySelectorAll(`#bars-${who} .fill`).forEach((f) => {
+      const v = save.needs[who][f.dataset.k];
+      f.style.width = Math.round(v) + '%';
+      f.classList.toggle('low', v < 25);
+    });
+  }
+}
+
+// ------------------------------------------------------------------ холодильник: тащи еду на персонажа
+const FOOD = {
+  redbull: { name: 'Red Bull', food: 5, drink: 25 },
+  pizza: { name: 'Пицца', food: 35 },
+  rolls: { name: 'Роллы', food: 30 },
+  mms: { name: "M&M's", food: 12, love: 8 },
+  fish: { name: 'Рыба', food: 30 },
+  meat: { name: 'Мясо', food: 40 },
+  water: { name: 'Вода', drink: 40 },
+};
+function setupFridge() {
+  const box = $('#fridge-items');
+  box.innerHTML = '';
+  for (const [id, f] of Object.entries(FOOD)) {
+    const el = document.createElement('div');
+    el.className = 'food-item';
+    el.innerHTML = `<img src="assets/icons/${id}.png" alt=""><span>${f.name}</span>`;
+    el.addEventListener('pointerdown', (e) => startFoodDrag(e, id, el));
+    box.appendChild(el);
+  }
+}
+function startFoodDrag(e, id, el) {
+  e.preventDefault();
+  const ghost = document.createElement('img');
+  ghost.src = `assets/icons/${id}.png`;
+  ghost.className = 'food-ghost';
+  document.body.appendChild(ghost);
+  const move = (ev) => { ghost.style.left = ev.clientX + 'px'; ghost.style.top = ev.clientY + 'px'; };
+  move(e);
+  el.setPointerCapture && el.setPointerCapture(e.pointerId);
+  const up = (ev) => {
+    el.removeEventListener('pointermove', move);
+    el.removeEventListener('pointerup', up);
+    el.removeEventListener('pointercancel', up);
+    ghost.remove();
+    const [lx, ly] = toLogical(ev.clientX, ev.clientY);
+    const hit = sleeping ? null : hitChar(lx, ly + 6);
+    if (hit) feed(hit.c, id);
+  };
+  el.addEventListener('pointermove', move);
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+}
+function feed(c, id) {
+  const f = FOOD[id], n = save.needs[c.name];
+  n.food = Math.min(100, n.food + (f.food || 0));
+  n.drink = Math.min(100, n.drink + (f.drink || 0));
+  n.love = Math.min(100, n.love + (f.love || 0));
+  persist(); renderBars();
+  lastInteract = Date.now();
+  setExpr(c, 'happy', 2200); hop(c, id === 'redbull' ? 2.6 : 1.4);
+  burst(c.x, c.y - 30, 'small', 4, id === 'water' || id === 'redbull' ? '#7cc0ee' : '#e0a050');
+  sfx.happy();
+  const key = id === 'redbull' ? 'redbull' : id === 'mms' ? 'mms' : f.food ? 'eat' : 'drink';
+  say(c, phrase(PH[key] || ['ням 😋'], key + c.name), 2400);
+}
+
 // ------------------------------------------------------------------ сон
+let loveUntil = 0;
 function goSleep() {
-  if (sleeping) return wakeUp();
+  if (sleeping) return;
   if (room !== 'bedroom') switchRoom('bedroom');
   sleeping = true; save.sleeps++; persist();
-  $('#btn-sleep').innerHTML = '☀️<span>Разбудить</span>';
-  say(chars.milena, phrase(PH.sleep, 'sleep'), 3500);
-  burst(110, 125, 'heart', 6);
+  for (const c of Object.values(chars)) { c.dragging = false; c.target = null; if (c.bubbleEl) { c.bubbleEl.remove(); c.bubbleEl = null; } }
   sfx.happy();
+  if (Math.random() < 0.85) {
+    loveUntil = Date.now() + 9000;   // прячутся под одеяло, летят сердечки
+    burst(110, 140, 'heart', 8);
+  } else {
+    loveUntil = 0;
+    say(chars.milena, phrase(PH.sleep, 'sleep'), 3500);
+    burst(110, 125, 'heart', 6);
+  }
 }
 function wakeUp() {
-  sleeping = false;
-  $('#btn-sleep').innerHTML = '🌙<span>Спать</span>';
-  chars.milena.x = 40; chars.nikita.x = 72;
+  sleeping = false; loveUntil = 0;
+  chars.milena.x = 36; chars.nikita.x = 68;
+  chars.milena.y = chars.nikita.y = FEET;
   hop(chars.milena); hop(chars.nikita);
   say(chars.nikita, phrase(PH.wake, 'wake'), 2500);
 }
@@ -686,10 +883,10 @@ function wakeUp() {
 function switchRoom(r) {
   room = r;
   document.querySelectorAll('#nav [data-room]').forEach((b) => b.classList.toggle('on', b.dataset.room === r));
-  $('#btn-sleep').classList.toggle('hidden', r !== 'bedroom');
   if (r !== 'bedroom' && sleeping) wakeUp();
   if (r === 'bedroom') { chars.milena.x = 36; chars.nikita.x = 68; }
   else { chars.milena.x = 58; chars.nikita.x = 102; }
+  chars.milena.y = chars.nikita.y = FEET;
   chars.milena.target = chars.nikita.target = null;
 }
 
@@ -815,7 +1012,11 @@ async function startGame() {
   window.addEventListener('pointerup', onPointerUp);
   window.addEventListener('pointercancel', onPointerUp);
   document.querySelectorAll('#nav [data-room]').forEach((b) => (b.onclick = () => switchRoom(b.dataset.room)));
-  $('#btn-sleep').onclick = goSleep;
+  $('#btn-fridge').onclick = () => $('#fridge').classList.toggle('hidden');
+  $('#fridge-close').onclick = () => $('#fridge').classList.add('hidden');
+  window.addEventListener('pointermove', onPointerMove);
+  setupBars();
+  setupFridge();
   $('#btn-letter').onclick = openLetter;
   setupSettings();
   loop();

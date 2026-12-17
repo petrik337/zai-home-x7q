@@ -49,6 +49,8 @@ ol { text-align: left; padding-left: 22px; margin: 4px 0; }
 /* --- игра --- */
 #game { padding: 0; justify-content: flex-start; gap: 0; background: #f3e6d6; }
 #stage { position: relative; flex: 1; width: 100%; margin-top: env(safe-area-inset-top); overflow: hidden; }
+#game { position: fixed; }
+#cv { touch-action: none; }
 #cv { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
 #bubbles { position: absolute; inset: 0; pointer-events: none; }
 .bubble {
@@ -66,18 +68,54 @@ ol { text-align: left; padding-left: 22px; margin: 4px 0; }
 @keyframes pop { from { transform: translate(-50%, -100%) scale(.5); opacity: 0; } }
 
 #nav {
-  display: flex; justify-content: space-around; width: 100%;
-  padding: 6px 4px calc(env(safe-area-inset-bottom) + 6px);
-  background: #fff7f0; border-top: 3px solid #e9c9b6;
+  position: absolute; left: 0; right: 0; bottom: 0;
+  display: flex; justify-content: space-around;
+  padding: 4px 4px calc(env(safe-area-inset-bottom) + 4px);
+  background: transparent; z-index: 3;
 }
 #nav button {
-  font: inherit; font-size: 24px; background: none; border: 0; border-radius: 14px;
-  padding: 6px 8px; display: flex; flex-direction: column; align-items: center; color: #6b4a40; min-width: 62px;
+  font: inherit; background: none; border: 0; border-radius: 14px;
+  padding: 4px 6px; display: flex; flex-direction: column; align-items: center; color: #fff; min-width: 62px;
 }
-#nav button span { font-size: 11px; font-weight: 700; margin-top: 2px; }
-#nav button.on { background: #f6dfe4; }
-#nav button.glow { animation: glow 1.2s ease-in-out infinite; }
-@keyframes glow { 50% { background: #ffd6e0; transform: scale(1.08); } }
+#nav button img { width: 42px; height: 42px; image-rendering: pixelated; filter: drop-shadow(0 2px 0 #0004); }
+#nav button span { font-size: 11px; font-weight: 800; margin-top: 1px; text-shadow: 0 1px 2px #000a, 0 0 4px #0006; }
+#nav button.on img { transform: translateY(-4px) scale(1.12); }
+#nav button.on span { color: #ffe3ea; }
+#nav button.glow img { animation: glow 1.2s ease-in-out infinite; }
+@keyframes glow { 50% { transform: scale(1.2); } }
+
+/* шкалы по бокам */
+.bars {
+  position: absolute; top: calc(env(safe-area-inset-top) + 8px); z-index: 2; pointer-events: none;
+  display: flex; flex-direction: column; gap: 4px;
+  background: #fff8f2cc; border-radius: 12px; padding: 6px 8px;
+}
+.bars.left { left: 8px; } .bars.right { right: 8px; }
+.bars .who { font-size: 11px; font-weight: 800; color: #6b4a40; text-align: center; }
+.bars .row { display: flex; align-items: center; gap: 4px; }
+.bars img { width: 21px; height: 21px; image-rendering: pixelated; }
+.bars .track { width: 54px; height: 8px; background: #e8ddd3; border: 2px solid #5a4038; border-radius: 3px; overflow: hidden; }
+.bars .fill { height: 100%; transition: width .4s; }
+.fill.food { background: #9a6233; } .fill.drink { background: #4fa3e6; } .fill.love { background: #e8486b; }
+.fill.low { animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: .35; } }
+
+/* холодильник */
+#fridge {
+  position: absolute; left: 10px; right: 10px; top: calc(env(safe-area-inset-top) + 8px); z-index: 4;
+  background: #f4f8fa; border: 3px solid #8a96a0; border-radius: 16px; padding: 8px 10px 10px;
+  box-shadow: 0 6px 0 #0002;
+}
+.fridge-head { font-weight: 800; font-size: 16px; display: flex; align-items: center; gap: 6px; margin-bottom: 6px; color: #4a2c2a; }
+.fridge-head .small { font-weight: 600; flex: 1; }
+#fridge-close { font: inherit; font-size: 18px; border: 0; background: #e8486b; color: #fff; border-radius: 10px; width: 32px; height: 32px; }
+#fridge-items { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.food-item {
+  display: flex; flex-direction: column; align-items: center; background: #fff; border-radius: 12px;
+  padding: 6px 2px; border: 2px solid #dce4ea; touch-action: none; font-size: 11px; font-weight: 700; color: #4a2c2a;
+}
+.food-item img { width: 40px; height: 40px; image-rendering: pixelated; pointer-events: none; }
+.food-ghost { position: fixed; width: 56px; height: 56px; image-rendering: pixelated; pointer-events: none; z-index: 30; transform: translate(-50%, -60%); }
 
 .modal {
   position: fixed; inset: 0; background: #0006; display: flex; align-items: center; justify-content: center;

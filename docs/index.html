@@ -56,12 +56,18 @@
       <canvas id="cv"></canvas>
       <div id="bubbles"></div>
     </div>
+    <div id="bars-milena" class="bars left"></div>
+    <div id="bars-nikita" class="bars right"></div>
+    <div id="fridge" class="hidden">
+      <div class="fridge-head">Холодильник <span class="small">— перетащи еду на нас</span><button id="fridge-close">✕</button></div>
+      <div id="fridge-items"></div>
+    </div>
     <nav id="nav">
-      <button data-room="living" class="on">🛋️<span>Гостиная</span></button>
-      <button data-room="bedroom">🛏️<span>Спальня</span></button>
-      <button id="btn-sleep" class="hidden">🌙<span>Спать</span></button>
-      <button id="btn-letter">💌<span>Письмо</span></button>
-      <button id="btn-settings">⚙️<span>Настройки</span></button>
+      <button data-room="living" class="on"><img src="assets/icons/sofa.png" alt=""><span>Гостиная</span></button>
+      <button data-room="bedroom"><img src="assets/icons/bed.png" alt=""><span>Спальня</span></button>
+      <button id="btn-fridge"><img src="assets/icons/fridge.png" alt=""><span>Холодильник</span></button>
+      <button id="btn-letter"><img src="assets/icons/letter.png" alt=""><span>Письмо</span></button>
+      <button id="btn-settings"><img src="assets/icons/gear.png" alt=""><span>Настройки</span></button>
     </nav>
   </section>
 
