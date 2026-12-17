@@ -2,7 +2,7 @@
    Весь код игры в одном файле, разбит на разделы с комментариями.
    ВАЖНО: при каждом обновлении увеличь VERSION (и в tools/make-assets.mjs оно подхватится само). */
 'use strict';
-const VERSION = '1.1.0';
+const VERSION = '1.1.1';
 
 // ------------------------------------------------------------------ утилиты
 const $ = (s) => document.querySelector(s);
@@ -534,6 +534,7 @@ function toLogical(clientX, clientY) {
 
 function onPointerDown(ev) {
   ev.preventDefault();
+  clearGhosts();
   const [lx, ly] = toLogical(ev.clientX, ev.clientY);
   lastInteract = Date.now();
   if (sleeping) {
@@ -819,27 +820,38 @@ function setupFridge() {
     box.appendChild(el);
   }
 }
+function clearGhosts() { document.querySelectorAll('.food-ghost').forEach((g) => g.remove()); }
 function startFoodDrag(e, id, el) {
   e.preventDefault();
+  clearGhosts();
   const ghost = document.createElement('img');
   ghost.src = `assets/icons/${id}.png`;
   ghost.className = 'food-ghost';
   document.body.appendChild(ghost);
-  const move = (ev) => { ghost.style.left = ev.clientX + 'px'; ghost.style.top = ev.clientY + 'px'; };
+  const pid = e.pointerId;
+  const move = (ev) => { if (ev.pointerId !== pid) return; ghost.style.left = ev.clientX + 'px'; ghost.style.top = ev.clientY + 'px'; };
   move(e);
-  el.setPointerCapture && el.setPointerCapture(e.pointerId);
-  const up = (ev) => {
-    el.removeEventListener('pointermove', move);
-    el.removeEventListener('pointerup', up);
-    el.removeEventListener('pointercancel', up);
+  let done = false;
+  const finish = (ev, drop) => {
+    if (done) return;
+    done = true;
+    window.removeEventListener('pointermove', move, true);
+    window.removeEventListener('pointerup', onUp, true);
+    window.removeEventListener('pointercancel', onCancel, true);
+    clearTimeout(safety);
     ghost.remove();
+    if (!drop || !ev) return;
     const [lx, ly] = toLogical(ev.clientX, ev.clientY);
     const hit = sleeping ? null : hitChar(lx, ly + 6);
     if (hit) feed(hit.c, id);
   };
-  el.addEventListener('pointermove', move);
-  el.addEventListener('pointerup', up);
-  el.addEventListener('pointercancel', up);
+  const onUp = (ev) => { if (ev.pointerId === pid) finish(ev, true); };
+  const onCancel = (ev) => { if (ev.pointerId === pid) finish(ev, false); };
+  // слушаем по всему экрану — так «отпустил палец» не потеряется
+  window.addEventListener('pointermove', move, true);
+  window.addEventListener('pointerup', onUp, true);
+  window.addEventListener('pointercancel', onCancel, true);
+  const safety = setTimeout(() => finish(null, false), 15000); // на всякий случай
 }
 function feed(c, id) {
   const f = FOOD[id], n = save.needs[c.name];
