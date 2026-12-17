@@ -171,6 +171,8 @@ def bedroom():
     bx0, bx1 = 58, 158
     c.r(bx0, 120, bx1, 146, "#4c4b53")                 # изголовье
     c.hline(bx0, bx1, 120, "#605f68")
+    c.r(bx0, 146, bx1, 186, "#eceae4")                 # матрас с простынёй (чтобы не было дырки)
+    c.hline(bx0, bx1, 146, "#d9d6ce")
     c.r(bx0 + 2, 186, bx1 - 2, 196, "#e9e3d8")         # основание
     c.hline(bx0 + 2, bx1 - 2, 196, "#c9c1b2")
     c.im.save(os.path.join(DST, "room_bedroom.png"))
