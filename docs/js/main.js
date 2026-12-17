@@ -2,7 +2,7 @@
    Весь код игры в одном файле, разбит на разделы с комментариями.
    ВАЖНО: при каждом обновлении увеличь VERSION (и в tools/make-assets.mjs оно подхватится само). */
 'use strict';
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 
 // ------------------------------------------------------------------ утилиты
 const $ = (s) => document.querySelector(s);
@@ -441,7 +441,11 @@ function onPointerDown(ev) {
   lastInteract = Date.now();
   if (sleeping) { wakeUp(); return; }
   const hit = hitChar(lx, ly);
-  if (!hit) return;
+  if (!hit) {
+    // тап по компьютеру в гостиной
+    if (room === 'living' && lx >= 10 && lx <= 46 && ly >= 78 && ly <= 110) computerScene();
+    return;
+  }
   const { c, zone } = hit;
   // долгое нажатие = обнимашки
   clearTimeout(holdTimer);
@@ -507,6 +511,22 @@ async function kissScene(from, to) {
   await sleep(1800);
   await walkTo(from, from.x + (from.x < to.x ? -14 : 14));
   sceneBusy = false;
+}
+
+async function computerScene() {
+  if (sceneBusy) return;
+  sceneBusy = true;
+  const m = chars.milena;
+  try {
+    await walkTo(m, 40);
+    m.dir = -1;
+    hop(m, 2); sfx.wrong();
+    say(m, phrase(PH.computer || ['Никакой доты сегодня!'], 'pc'), 2600);
+    await sleep(1600);
+    m.dir = 1;
+    setExpr(chars.nikita, 'blink', 1200);
+    await sleep(1000);
+  } finally { sceneBusy = false; }
 }
 
 async function pokeScene() {
