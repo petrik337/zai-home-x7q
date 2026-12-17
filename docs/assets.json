@@ -1,5 +1,5 @@
 {
- "version": "1.0.1",
+ "version": "1.0.2",
  "files": [
   "./",
   "./assets/bed_blanket.png",
@@ -8,6 +8,7 @@
   "./assets/icon-192.png",
   "./assets/icon-512.png",
   "./assets/milena.png",
+  "./assets/milena_angry.png",
   "./assets/milena_blink.png",
   "./assets/milena_happy.png",
   "./assets/nikita.png",

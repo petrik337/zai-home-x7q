@@ -282,7 +282,10 @@ def milena(expr='open'):
     sp.rect(10, 11, 10, 21, "d"); sp.rect(23, 11, 23, 21, "d")
     sp.pts("d", (14, 5), (13, 6), (12, 7), (19, 5), (20, 6), (21, 7))
     # брови — мягкая дуга
-    sp.pts("d", (11, 12), (12, 11), (13, 11), (20, 11), (21, 11), (22, 12))
+    if expr == 'angry':  # сердитые брови: внутренние концы опущены
+        sp.pts("d", (10, 10), (11, 11), (12, 11), (13, 12), (20, 12), (21, 11), (22, 11), (23, 10))
+    else:
+        sp.pts("d", (11, 12), (12, 11), (13, 11), (20, 11), (21, 11), (22, 12))
     # глаза со стрелками
     ey = 14
     for ex, wing in ((12, 11), (20, 22)):
@@ -297,7 +300,10 @@ def milena(expr='open'):
     # румянец, нос, улыбка
     sp.pts("p", (10, 18), (11, 18), (22, 18), (23, 18))
     sp.set(16, 17, "s")
-    if expr == 'happy':
+    if expr == 'angry':  # надутые губки и красные щёчки
+        sp.pts("m", (15, 20), (16, 19), (17, 19), (18, 20))
+        sp.pts("m", (10, 18), (11, 18), (22, 18), (23, 18))
+    elif expr == 'happy':
         sp.pts("m", (15, 19), (16, 19), (17, 19), (18, 19), (16, 20), (17, 20))
     else:
         sp.pts("m", (15, 19), (16, 20), (17, 20), (18, 19))
@@ -337,7 +343,9 @@ def with_neck(sp, split, x0, x1, n):
 def build():
     sprites = {}
     for name, fn in (("nikita", nikita), ("milena", milena)):
-        for expr in ('open', 'blink', 'happy'):
+        for expr in ('open', 'blink', 'happy', 'angry'):
+            if expr == 'angry' and name != 'milena':
+                continue
             sp = fn(expr)
             sp.outline()
             img = sp.to_image()

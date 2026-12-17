@@ -2,7 +2,7 @@
    Весь код игры в одном файле, разбит на разделы с комментариями.
    ВАЖНО: при каждом обновлении увеличь VERSION (и в tools/make-assets.mjs оно подхватится само). */
 'use strict';
-const VERSION = '1.0.1';
+const VERSION = '1.0.2';
 
 // ------------------------------------------------------------------ утилиты
 const $ = (s) => document.querySelector(s);
@@ -141,7 +141,7 @@ const sfx = {
 // ------------------------------------------------------------------ картинки
 const IMG = {};
 function loadImages() {
-  const names = ['nikita', 'nikita_blink', 'nikita_happy', 'milena', 'milena_blink', 'milena_happy',
+  const names = ['nikita', 'nikita_blink', 'nikita_happy', 'milena', 'milena_blink', 'milena_happy', 'milena_angry',
     'room_living', 'room_bedroom', 'bed_pillows', 'bed_blanket'];
   return Promise.all(names.map((n) => new Promise((res) => {
     const im = new Image();
@@ -521,6 +521,7 @@ async function computerScene() {
     await walkTo(m, 40);
     m.dir = -1;
     hop(m, 2); sfx.wrong();
+    setExpr(m, 'angry', 2600);
     say(m, phrase(PH.computer || ['Никакой доты сегодня!'], 'pc'), 2600);
     await sleep(1600);
     m.dir = 1;
