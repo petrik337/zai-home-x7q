@@ -1,5 +1,5 @@
 {
- "version": "1.10.0",
+ "version": "1.11.0",
  "files": [
   "./",
   "./assets/bed_blanket.png",
@@ -111,6 +111,7 @@
   "./assets/wear/nikita_bottom_shorts_hearts.png",
   "./assets/wear/nikita_bottom_sweat_gray.png",
   "./assets/wear/nikita_head_blink.png",
+  "./assets/wear/nikita_head_cry.png",
   "./assets/wear/nikita_head_happy.png",
   "./assets/wear/nikita_head_open.png",
   "./assets/wear/nikita_shoes_boots_tan.png",
@@ -342,6 +343,7 @@
   "./assets/wear/nikita_bottom_shorts_hearts.png": "5b036adbef",
   "./assets/wear/nikita_bottom_sweat_gray.png": "b0762ab692",
   "./assets/wear/nikita_head_blink.png": "98c51049b3",
+  "./assets/wear/nikita_head_cry.png": "76b4dbe3bb",
   "./assets/wear/nikita_head_happy.png": "77a05bcbee",
   "./assets/wear/nikita_head_open.png": "8e870a6ede",
   "./assets/wear/nikita_shoes_boots_tan.png": "ec9743f9ff",
@@ -458,10 +460,10 @@
   "./assets/wear/thumbs/nikita_top_tux.png": "9c9f2f305a",
   "./assets/wear/wardrobe.json": "8ae47db2d6",
   "./index.html": "fe567be5be",
-  "./js/main.js": "c09d953b0d",
+  "./js/main.js": "300e0626c0",
   "./manifest.webmanifest": "7866a787ff",
-  "./phrases.json": "a237b17f12",
-  "./style.css": "9b8b4375f3",
+  "./phrases.json": "4c4a6d18a9",
+  "./style.css": "54068e03a8",
   "./": "fe567be5be"
  }
 }

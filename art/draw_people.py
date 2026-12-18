@@ -165,6 +165,9 @@ def n_head(sp, expr):
     for ex in (12, 20):
         if expr == "happy":
             sp.pts("e", (ex - 1, ey + 1), (ex, ey), (ex + 1, ey), (ex + 2, ey + 1))
+        elif expr == "cry":   # зажмуренные грустные глазки и слёзки
+            sp.pts("e", (ex - 1, ey), (ex, ey + 1), (ex + 1, ey + 1), (ex + 2, ey))
+            sp.pts("#7cc0ee", (ex, ey + 2), (ex, ey + 3), (ex + 1, ey + 2))
         elif blink:
             sp.pts("e", (ex, ey + 1), (ex + 1, ey + 1))
         else:
@@ -175,6 +178,8 @@ def n_head(sp, expr):
     sp.set(16, 17, "s")
     if expr == "happy":
         sp.pts("m", (15, 19), (16, 20), (17, 20), (18, 19))
+    elif expr == "cry":
+        sp.pts("m", (15, 20), (16, 19), (17, 19), (18, 20))
     else:
         sp.pts("m", (16, 19), (17, 19))
 
@@ -923,7 +928,7 @@ def m_back_head(sp):
 def build():
     data = {}
     for who, items, body, head, exprs, default in (
-        ("nikita", NIKITA, n_body, n_head, ("open", "blink", "happy"), NIKITA_DEFAULT),
+        ("nikita", NIKITA, n_body, n_head, ("open", "blink", "happy", "cry"), NIKITA_DEFAULT),
         ("milena", MILENA, m_body, m_head, ("open", "blink", "happy", "angry"), MILENA_DEFAULT),
     ):
         sp = Sp(); body(sp); save(to_image(finalize(who, sp, body=True)), f"{who}_body")

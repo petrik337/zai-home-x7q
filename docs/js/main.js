@@ -2,7 +2,7 @@
    Весь код игры в одном файле, разбит на разделы с комментариями.
    ВАЖНО: при каждом обновлении увеличь VERSION (и в tools/make-assets.mjs оно подхватится само). */
 'use strict';
-const VERSION = '1.10.0';
+const VERSION = '1.11.0';
 
 // ------------------------------------------------------------------ утилиты
 const $ = (s) => document.querySelector(s);
@@ -186,7 +186,7 @@ const sfx = {
 const IMG = {};
 // Гардероб: персонаж собирается из слоёв (тело, низ, обувь, верх, голова, аксессуары)
 let WARDROBE = null;
-const EXPRS = { nikita: ['open', 'blink', 'happy'], milena: ['open', 'blink', 'happy', 'angry'] };
+const EXPRS = { nikita: ['open', 'blink', 'happy', 'cry'], milena: ['open', 'blink', 'happy', 'angry'] };
 async function loadWardrobe() {
   try { WARDROBE = await (await fetch('assets/wear/wardrobe.json')).json(); } catch (e) { WARDROBE = null; return []; }
   save.outfit = save.outfit || {};
@@ -719,21 +719,22 @@ function render() {
   for (const c of order) {
     if (!c.bubbleEl) continue;
     if (Date.now() > c.bubbleUntil) { c.bubbleEl.remove(); c.bubbleEl = null; continue; }
-    let [bx, by] = sleeping ? toCss(c === chars.milena ? 87 : 121, 124) : c.sitting === 'pc' ? toCss(CHAIR.x, CHAIR.headY - 28) : c.sitting === 'sill' ? toCss(SILL[c.name], 66) : toCss(c.x, bubbleTop(c) + c.jump);
+    const [ax, ay] = sleeping ? toCss(c === chars.milena ? 87 : 121, 124) : c.sitting === 'pc' ? toCss(CHAIR.x, CHAIR.headY - 28) : c.sitting === 'sill' ? toCss(SILL[c.name], 66) : toCss(c.x, bubbleTop(c) + c.jump);
     const w = c.bubbleEl.offsetWidth, h = c.bubbleEl.offsetHeight, half = w / 2;
-    bx = Math.max(half + 6, Math.min(stageW - half - 6, bx));
-    // если облачко налезает на соседнее — сдвигаем вправо, а если не влезает — поднимаем выше
+    let by = ay;
+    // у края экрана облачко сдвигается, но хвостик всё равно указывает на голову говорящего
+    const bx = Math.max(half + 6, Math.min(stageW - half - 6, ax));
+    // если двое говорят одновременно — второе облачко ставим ВЫШЕ первого, а не вбок
     for (const p of placed) {
       const overlapX = bx - half < p.x + p.w / 2 + 4 && bx + half > p.x - p.w / 2 - 4;
-      const overlapY = by - h < p.y && by > p.y - p.h;
-      if (overlapX && overlapY) {
-        const nx = p.x + p.w / 2 + 6 + half;
-        if (nx + half <= stageW - 6) bx = nx; else by = p.y - p.h - 8;
-      }
+      const overlapY = by - h < p.y + 4 && by > p.y - p.h - 4;
+      if (overlapX && overlapY) by = p.y - p.h - 10;
     }
     by = Math.max(h + 4, by);
     placed.push({ x: bx, y: by, w, h });
     c.bubbleEl.style.left = bx + 'px'; c.bubbleEl.style.top = by + 'px';
+    c.bubbleEl.style.setProperty('--tail', Math.max(14, Math.min(w - 14, ax - (bx - half))) + 'px');
+    c.bubbleEl.classList.toggle('lifted', by < ay - 6);
   }
 }
 
@@ -889,10 +890,39 @@ function onPointerUp(ev) {
   tapReaction(c, d.zone);
 }
 
+// Фраза подходит? (например, «я голодни» — только если сытость правда низкая)
+function phraseOk(c, text) {
+  const cond = PH.conditions && PH.conditions[text];
+  if (!cond) return true;
+  const v = save.needs[c.name][cond.need];
+  return cond.below !== undefined ? v < cond.below : v >= cond.above;
+}
+function pickFor(c, list, key) {
+  for (let i = 0; i < (list || []).length; i++) { const p = phrase(list, key); if (phraseOk(c, p)) return p; }
+  return phrase(list, key);
+}
+// Сказать фразу; если на неё есть ответ — второй персонаж отвечает по смыслу
+function sayWithReply(c, text, ms = 3200) {
+  say(c, text, ms);
+  const r = PH.replies && PH.replies[text];
+  if (!r) return;
+  const o = other(c);
+  setTimeout(() => {
+    if (sleeping || o.sitting || c.sitting) return;
+    let answer;
+    if (Array.isArray(r)) answer = phrase(r, 'rep:' + text);
+    else { const low = save.needs[o.name][r.need] < r.below; answer = phrase(low ? r.yes : r.no, 'rep:' + text + low); }
+    o.dir = c.x > o.x ? 1 : -1;
+    setExpr(o, 'happy', 1500);
+    say(o, answer, 2800);
+  }, 1700);
+}
+
 function tapReaction(c, zone) {
   save.taps++; persist();
   sfx.tap();
   const P = PH[c.name];
+  if (c === chars.nikita && !sceneBusy && Math.random() < (PH.cryChance || 0.002)) { cryScene(); return; }
   const rare = Math.random() < (PH.rareChance || 0.04);
   c.squish = 0.15;
   if (rare) {
@@ -902,10 +932,12 @@ function tapReaction(c, zone) {
   }
   if (zone === 'head') {
     setExpr(c, 'happy', 1800); burst(c.x, c.y - 48, 'heart', 3);
-    say(c, Math.random() < 0.5 ? phrase(P.head, c.name + 'h') : phrase(P.tap, c.name + 't'));
+    if (Math.random() < 0.5) say(c, phrase(P.head, c.name + 'h'));
+    else sayWithReply(c, pickFor(c, P.tap, c.name + 't'));
   } else {
     hop(c); setExpr(c, 'happy', 1200); sfx.hop();
-    say(c, Math.random() < 0.5 ? phrase(P.tickle, c.name + 'k') : phrase(P.tap, c.name + 't'));
+    if (Math.random() < 0.5) say(c, phrase(P.tickle, c.name + 'k'));
+    else sayWithReply(c, pickFor(c, P.tap, c.name + 't'));
   }
 }
 
@@ -1146,6 +1178,33 @@ async function computerScene() {
   } finally { sceneBusy = false; }
 }
 
+async function cryScene() {
+  sceneBusy = true;
+  const n = chars.nikita, m = chars.milena;
+  let tears = null;
+  try {
+    stopWalk(n); stopWalk(m);
+    setExpr(n, 'cry', 9000);
+    say(n, phrase(PH.nikitaCry || ['мне очень тяжело заи, прости если я делаю не достаточно'], 'cry'), 4500);
+    tears = setInterval(() => {
+      particles.push({ x: n.x + pick([-5, 4]), y: n.y - 38, vx: rnd(-0.05, 0.05), vy: 0.6, life: 0.9, age: 0, kind: 'dot', color: '#7cc0ee' });
+    }, 160);
+    await sleep(2200);
+    await walkTo(m, n.x + (m.x < n.x ? -11 : 11));      // Милена подходит и обнимает
+    m.dir = n.x > m.x ? 1 : -1; n.dir = -m.dir;
+    setExpr(m, 'blink', 2500);
+    const end = Date.now() + 4500;
+    while (Date.now() < end) { burst((m.x + n.x) / 2 + rnd(-6, 6), FEET - 46, 'heart', 1, pick(['#ff5c86', '#e8486b', '#ff9db2'])); await sleep(220); }
+    clearInterval(tears); tears = null;
+    setExpr(n, 'happy', 3000); setExpr(m, 'happy', 3000);
+    say(m, phrase(PH.cryLoveM || ['я люблю тебя, зая 💛'], 'clm'), 3200);
+    await sleep(1800);
+    say(n, phrase(PH.cryLoveN || ['и я тебя люблю, зяинька 💛'], 'cln'), 3200);
+    burst((m.x + n.x) / 2, FEET - 52, 'heart', 10);
+    await sleep(2000);
+  } finally { if (tears) clearInterval(tears); sceneBusy = false; }
+}
+
 async function pokeScene() {
   const m = chars.milena, n = chars.nikita;
   await walkTo(n, m.x + (n.x > m.x ? 13 : -13));
@@ -1161,12 +1220,14 @@ async function pokeScene() {
 }
 
 async function chatScene() {
-  const [a, b] = phrase(PH.chat, 'chat');
-  const m = chars.milena, n = chars.nikita;
-  m.dir = n.x > m.x ? 1 : -1; n.dir = -m.dir;
-  say(m, a, 2800); setExpr(m, 'happy', 1200);
+  let pair = phrase(PH.chat, 'chat');
+  for (let i = 0; i < PH.chat.length && !phraseOk(chars[pair[2] || 'milena'], pair[0]); i++) pair = phrase(PH.chat, 'chat');
+  const [a, b, who] = pair;
+  const first = chars[who || 'milena'], second = other(first);
+  first.dir = second.x > first.x ? 1 : -1; second.dir = -first.dir;
+  say(first, a, 2800); setExpr(first, 'happy', 1200);
   await sleep(2400);
-  say(n, b, 2800); setExpr(n, 'happy', 1500);
+  say(second, b, 2800); setExpr(second, 'happy', 1500);
   await sleep(2400);
 }
 
@@ -1210,7 +1271,7 @@ async function randomScene() {
     const low = lowestNeed();
     if (low && Math.random() < 0.6) {
       const c = chars[low.who];
-      say(c, phrase(PH[{ food: 'hungry', drink: 'thirsty', love: 'lonely' }[low.k]], low.k + low.who), 3000);
+      sayWithReply(c, phrase(PH[{ food: 'hungry', drink: 'thirsty', love: 'lonely' }[low.k]], low.k + low.who), 3000);
       if (low.k === 'love') await walkTo(c, other(c).x + (c.x < other(c).x ? -16 : 16));
       await sleep(2500);
     } else if (isNight() && Math.random() < 0.5) await nightScene();
