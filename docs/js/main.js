@@ -2,7 +2,7 @@
    Весь код игры в одном файле, разбит на разделы с комментариями.
    ВАЖНО: при каждом обновлении увеличь VERSION (и в tools/make-assets.mjs оно подхватится само). */
 'use strict';
-const VERSION = '1.3.0';
+const VERSION = '1.3.1';
 
 // ------------------------------------------------------------------ утилиты
 const $ = (s) => document.querySelector(s);
@@ -423,10 +423,9 @@ async function toggleTV() {
   if (!tvOn) { stopMusic(); return; }
   if (Math.random() < 0.2) {
     startMusic(16000);
-    say(chars.nikita, 'о, 9mice — Alaska! 🎶', 2600);
     if (!sceneBusy && !sleeping) {
       sceneBusy = true;
-      try { await sleep(800); while (tvOn && tvMusicUntil > Date.now() && room === 'bedroom' && !sleeping) { await danceScene(); await sleep(700); } } finally { sceneBusy = false; }
+      try { await sleep(800); while (tvOn && tvMusicUntil > Date.now() && room === 'bedroom' && !sleeping) { await danceScene(true); await sleep(700); } } finally { sceneBusy = false; }
     }
   } else if (Math.random() < 0.5) {
     say(chars.milena, pick(['зай давай посмотрим че нибудь?', 'что смотрим? 📺', 'включи сериальчик 🥺']), 2400);
@@ -803,13 +802,13 @@ async function chatScene() {
   await sleep(2400);
 }
 
-async function danceScene() {
+async function danceScene(silent = false) {
   const m = chars.milena, n = chars.nikita;
-  say(m, 'танцуем! 💃', 1500);
+  if (!silent) say(m, 'танцуем! 💃', 1500);
   for (let i = 0; i < 6; i++) {
     hop(i % 2 ? m : n, 1.8);
     burst(i % 2 ? m.x : n.x, FEET - 52, 'note', 1, '#7a5cc9');
-    beep([523, 659, 784, 659, 523, 784][i], 0.1, 'triangle');
+    if (!silent) beep([523, 659, 784, 659, 523, 784][i], 0.1, 'triangle');
     await sleep(420);
     (i % 2 ? m : n).dir *= -1;
   }
