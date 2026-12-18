@@ -2,7 +2,7 @@
    Весь код игры в одном файле, разбит на разделы с комментариями.
    ВАЖНО: при каждом обновлении увеличь VERSION (и в tools/make-assets.mjs оно подхватится само). */
 'use strict';
-const VERSION = '1.7.1';
+const VERSION = '1.8.0';
 
 // ------------------------------------------------------------------ утилиты
 const $ = (s) => document.querySelector(s);
@@ -395,6 +395,7 @@ function toggleLamp(l) {
   const on = save.lights[key];
   beep(on ? 880 : 440, 0.05, 'square', 0.04);
   if (on) burst(l.glow[0], l.glow[1] - 4, 'star', 3, '#ffe9a8');
+  if (sleeping) return;            // спят — ни на что не реагируют
   const anyOn = LAMPS[room].some(lampOn);
   if (!anyOn && isNight()) say(chars.nikita, pick(['ой, темно 🙈', 'заи, где ты? 👀']), 2200);
   else if (on && isNight() && Math.random() < 0.5) say(chars.milena, pick(['так уютнее 💛', 'светло!']), 2000);
@@ -585,6 +586,7 @@ function render() {
   }
   drawLampsOff();
   drawTV();
+  drawMac();
   if (sp.anniversary || sp.newYear || sp.winter) drawGarland();
   if (!sleeping) {
     const list = [chars.milena, chars.nikita].filter((c) => !c.sitting).sort((a, b) => a.y - b.y);
@@ -619,6 +621,12 @@ function render() {
     const [cx, cy] = [offX + 80 * scale, offY + 50 * scale];
     const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, 120 * scale);
     g.addColorStop(0, `rgba(235,242,255,${a})`); g.addColorStop(1, 'rgba(235,242,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height);
+  }
+  if (room === 'bedroom' && save.macOn && night) {
+    const [cx, cy] = [offX + 14 * scale, offY + 126 * scale];
+    const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, 30 * scale);
+    g.addColorStop(0, 'rgba(170,150,255,0.2)'); g.addColorStop(1, 'rgba(170,150,255,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height);
   }
   if (room === 'bedroom' && tvOn) {
@@ -734,8 +742,9 @@ function onPointerDown(ev) {
     if (l) toggleLamp(l);
     else if (room === 'bedroom' && inRect(lx, ly, TV.hit)) toggleTV();
     else if (room === 'bedroom' && inRect(lx, ly, WIN.hit)) toggleWindow();
-    else if (Date.now() < loveUntil) say(chars.milena, phrase(PH.peek, 'peek'), 1800);
-    else wakeUp();
+    else if (room === 'bedroom' && inRect(lx, ly, MAC.hit)) toggleMac();
+    else if (inRect(lx, ly, BED)) { if (Date.now() < loveUntil) say(chars.milena, phrase(PH.peek, 'peek'), 1800); else wakeUp(); }
+    else toast('Чтобы разбудить — нажми на кровать 😴', 2000);   // сами персонажи не реагируют
     return;
   }
   // Никита сказал «щас закрою» — окно закрывается нажатием в любом месте
@@ -745,6 +754,7 @@ function onPointerDown(ev) {
     const lamp = hitLamp(lx, ly);
     if (lamp) { toggleLamp(lamp); return; }
     if (room === 'bedroom' && inRect(lx, ly, TV.hit)) { toggleTV(); return; }
+    if (room === 'bedroom' && inRect(lx, ly, MAC.hit)) { toggleMac(); return; }
     if (room === 'bedroom' && inRect(lx, ly, WIN.hit) && !sceneBusy) { toggleWindow(); return; }
     // тап по компьютеру в гостиной
     if (room === 'living' && lx >= 10 && lx <= 46 && ly >= 78 && ly <= 110) computerScene();
@@ -847,6 +857,42 @@ async function kissScene(from, to) {
   await sleep(1800);
   await walkTo(from, from.x + (from.x < to.x ? -14 : 14));
   sceneBusy = false;
+}
+
+// ------------------------------------------------------------------ MacBook на столике в спальне
+const MAC = { hit: [2, 116, 27, 137] };
+const DIGITS = {
+  0: ['111', '101', '101', '101', '111'], 1: ['010', '110', '010', '010', '111'], 2: ['111', '001', '111', '100', '111'],
+  3: ['111', '001', '111', '001', '111'], 4: ['101', '101', '111', '001', '001'], 5: ['111', '100', '111', '001', '111'],
+  6: ['111', '100', '111', '101', '111'], 7: ['111', '001', '010', '010', '010'], 8: ['111', '101', '111', '101', '111'],
+  9: ['111', '101', '111', '001', '111'],
+};
+function drawDigit(d, x, y, color) {
+  DIGITS[d].forEach((row, j) => [...row].forEach((b, i) => { if (b === '1') px(x + i, y + j, 1, 1, color); }));
+}
+function drawMac() {
+  if (room !== 'bedroom') return;
+  // корпус «космический чёрный»: крышка с экраном и основание
+  px(5, 120, 19, 13, '#2b2c30');
+  px(4, 132, 21, 2, '#3a3b40');
+  px(4, 133, 21, 1, '#232428');
+  px(13, 132, 3, 1, '#4a4b50');                        // выемка
+  const [x0, y0, w, h] = [6, 121, 17, 10];             // экран
+  if (!save.macOn) {
+    px(x0, y0, w, h, '#101114');
+    for (let i = 0; i < 5; i++) px(x0 + 9 + i, y0 + 6 - i, 1, 1, 'rgba(255,255,255,0.12)');
+    return;
+  }
+  for (let j = 0; j < h; j++) px(x0, y0 + j, w, 1, mix('#3b2f7a', '#c25b8f', j / h));  // обои
+  const d = now(), hh = String(d.getHours()).padStart(2, '0'), mm = String(d.getMinutes()).padStart(2, '0');
+  drawDigit(hh[0], x0, y0 + 3, '#ffffff'); drawDigit(hh[1], x0 + 4, y0 + 3, '#ffffff');
+  if (Math.floor(Date.now() / 1000) % 2 === 0) { px(x0 + 8, y0 + 4, 1, 1, '#ffffff'); px(x0 + 8, y0 + 6, 1, 1, '#ffffff'); }
+  drawDigit(mm[0], x0 + 10, y0 + 3, '#ffffff'); drawDigit(mm[1], x0 + 14, y0 + 3, '#ffffff');
+}
+function toggleMac() {
+  save.macOn = !save.macOn; persist();
+  if (save.macOn) { beep(660, 0.12, 'sine', 0.05); setTimeout(() => beep(990, 0.18, 'sine', 0.04), 120); }
+  else beep(330, 0.06, 'square', 0.03);
 }
 
 // ------------------------------------------------------------------ окно в спальне
@@ -1255,6 +1301,7 @@ function wearItem(who, slot, id) {
   else o[slot] = id;
   persist();
   const c = chars[who];
+  if (sleeping) { renderWardrobe(); return; }   // спят — переодеваем молча
   setExpr(c, 'happy', 1600); hop(c, 1.5); sfx.tap();
   burst(c.x, c.y - 50, 'star', 3, '#f0c75e');
   if (Math.random() < 0.6) say(c, phrase(PH.outfit || ['как я тебе? 😏'], 'outfit' + who), 2200);
