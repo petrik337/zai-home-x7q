@@ -2,7 +2,7 @@
    Весь код игры в одном файле, разбит на разделы с комментариями.
    ВАЖНО: при каждом обновлении увеличь VERSION (и в tools/make-assets.mjs оно подхватится само). */
 'use strict';
-const VERSION = '1.2.1';
+const VERSION = '1.2.2';
 
 // ------------------------------------------------------------------ утилиты
 const $ = (s) => document.querySelector(s);
@@ -343,27 +343,57 @@ function toggleLamp(l) {
 }
 
 // ------------------------------------------------------------------ телевизор в спальне
-const TV = { hit: [0, 58, 16, 98], glow: [8, 78] };
+const TV = { hit: [0, 70, 16, 110], glow: [8, 90] };
 let tvOn = false, tvMusicUntil = 0, musicTimer = null;
 // Своя простая мелодия (не песня 9mice — чужую музыку класть в игру нельзя).
 const TUNE = [440, 523, 659, 587, 523, 440, 392, 440, 349, 440, 523, 494, 440, 392, 330, 392];
 const BASS = [110, 87, 98, 82];
-function startMusic(ms) {
+// Бит Никиты (assets/music/beat.mp3). Если файла нет — играет простая мелодия.
+let beatBuf = null, beatSrc = null;
+async function loadBeat() {
+  if (beatBuf) return beatBuf;
+  const r = await fetch('assets/music/beat.mp3');
+  if (!r.ok) throw new Error('нет бита');
+  const ab = await r.arrayBuffer();
+  beatBuf = await new Promise((res, rej) => audio.decodeAudioData(ab, res, rej));
+  return beatBuf;
+}
+async function startMusic(ms) {
   stopMusic();
   tvMusicUntil = Date.now() + ms;
+  let useBeat = false;
+  if (save.sound && audio) {
+    try {
+      const buf = await loadBeat();
+      if (!tvOn) return;
+      beatSrc = audio.createBufferSource();
+      const g = audio.createGain(); g.gain.value = 0.8;
+      beatSrc.buffer = buf; beatSrc.connect(g).connect(audio.destination);
+      beatSrc.start();
+      tvMusicUntil = Date.now() + buf.duration * 1000;
+      beatSrc.onended = () => { if (beatSrc) stopMusic(); };
+      useBeat = true;
+    } catch (e) { useBeat = false; }
+  }
   let i = 0;
   musicTimer = setInterval(() => {
     if (!tvOn || Date.now() > tvMusicUntil) return stopMusic();
-    beep(TUNE[i % TUNE.length], 0.22, 'triangle', 0.045);
-    if (i % 4 === 0) beep(BASS[(i / 4) % BASS.length], 0.5, 'square', 0.025);
-    if (i % 2 === 0) burst(rnd(8, 18), 62, 'note', 1, pick(['#b7a7e0', '#ff9db2', '#9fd0f5']));
+    if (!useBeat) {
+      beep(TUNE[i % TUNE.length], 0.22, 'triangle', 0.045);
+      if (i % 4 === 0) beep(BASS[(i / 4) % BASS.length], 0.5, 'square', 0.025);
+    }
+    if (i % 2 === 0) burst(rnd(8, 18), 72, 'note', 1, pick(['#b7a7e0', '#ff9db2', '#9fd0f5']));
     i++;
   }, 260);
 }
-function stopMusic() { clearInterval(musicTimer); musicTimer = null; tvMusicUntil = 0; }
+function stopMusic() {
+  clearInterval(musicTimer); musicTimer = null; tvMusicUntil = 0;
+  if (beatSrc) { const b = beatSrc; beatSrc = null; try { b.stop(); } catch (e) {} }
+}
 
 async function toggleTV() {
   tvOn = !tvOn;
+  try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {}
   beep(tvOn ? 990 : 330, 0.06, 'square', 0.04);
   if (!tvOn) { stopMusic(); return; }
   if (Math.random() < 0.2) {
@@ -371,7 +401,7 @@ async function toggleTV() {
     say(chars.nikita, 'о, 9mice — Alaska! 🎶', 2600);
     if (!sceneBusy && !sleeping) {
       sceneBusy = true;
-      try { await sleep(800); await danceScene(); await sleep(400); await danceScene(); } finally { sceneBusy = false; }
+      try { await sleep(800); while (tvOn && tvMusicUntil > Date.now() && room === 'bedroom' && !sleeping) { await danceScene(); await sleep(700); } } finally { sceneBusy = false; }
     }
   } else if (Math.random() < 0.5) {
     say(chars.milena, pick(['зай давай посмотрим че нибудь?', 'что смотрим? 📺', 'включи сериальчик 🥺']), 2400);
@@ -382,8 +412,8 @@ function drawTV() {
   if (room !== 'bedroom' || !tvOn) return;
   // экран смотрит вглубь комнаты — видно только светящийся край
   const hue = (Date.now() / 25) % 360;
-  for (let y = 63; y <= 93; y++) px(7, y, 1, 1, `hsl(${(hue + y * 6) % 360},75%,65%)`);
-  if (tvMusicUntil > Date.now() && Math.floor(Date.now() / 400) % 2) px(8, 64, 1, 28, `hsla(${hue},80%,70%,0.5)`);
+  for (let y = 75; y <= 105; y++) px(7, y, 1, 1, `hsl(${(hue + y * 6) % 360},75%,65%)`);
+  if (tvMusicUntil > Date.now() && Math.floor(Date.now() / 400) % 2) px(8, 76, 1, 28, `hsla(${hue},80%,70%,0.5)`);
 }
 
 function drawImg(im, x, y, flip = false, sy = 1) {
