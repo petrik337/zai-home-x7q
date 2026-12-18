@@ -2,7 +2,7 @@
    Весь код игры в одном файле, разбит на разделы с комментариями.
    ВАЖНО: при каждом обновлении увеличь VERSION (и в tools/make-assets.mjs оно подхватится само). */
 'use strict';
-const VERSION = '1.3.1';
+const VERSION = '1.3.2';
 
 // ------------------------------------------------------------------ утилиты
 const $ = (s) => document.querySelector(s);
@@ -345,9 +345,8 @@ function toggleLamp(l) {
 // ------------------------------------------------------------------ телевизор в спальне
 const TV = { hit: [0, 70, 16, 110], glow: [8, 90] };
 let tvOn = false, tvMusicUntil = 0, musicTimer = null;
-// Своя простая мелодия (не песня 9mice — чужую музыку класть в игру нельзя).
-const TUNE = [440, 523, 659, 587, 523, 440, 392, 440, 349, 440, 523, 494, 440, 392, 330, 392];
-const BASS = [110, 87, 98, 82];
+// Музыка в телевизоре — только та песня, которую Милена выбрала в настройках.
+// Если песни нет — персонажи просто танцуют без звука.
 // Своя музыка для телевизора: Милена выбирает песню в настройках.
 // Файл хранится ТОЛЬКО в её телефоне (IndexedDB) — на сайт ничего не загружается.
 function idb() {
@@ -386,7 +385,6 @@ async function loadBeat() {
 async function startMusic(ms) {
   stopMusic();
   tvMusicUntil = Date.now() + ms;
-  let useBeat = false;
   if (save.sound && audio) {
     try {
       const buf = await loadBeat();
@@ -397,16 +395,11 @@ async function startMusic(ms) {
       beatSrc.start();
       tvMusicUntil = Date.now() + buf.duration * 1000;
       beatSrc.onended = () => { if (beatSrc) stopMusic(); };
-      useBeat = true;
-    } catch (e) { useBeat = false; }
+    } catch (e) { /* песни нет — просто танцуют */ }
   }
   let i = 0;
   musicTimer = setInterval(() => {
     if (!tvOn || Date.now() > tvMusicUntil) return stopMusic();
-    if (!useBeat) {
-      beep(TUNE[i % TUNE.length], 0.22, 'triangle', 0.045);
-      if (i % 4 === 0) beep(BASS[(i / 4) % BASS.length], 0.5, 'square', 0.025);
-    }
     if (i % 2 === 0) burst(rnd(8, 18), 72, 'note', 1, pick(['#b7a7e0', '#ff9db2', '#9fd0f5']));
     i++;
   }, 260);
@@ -1034,7 +1027,7 @@ function openLetter() {
 // ------------------------------------------------------------------ настройки
 function setupMusicSettings() {
   const show = () => {
-    $('#music-name').textContent = save.musicName ? 'Сейчас: ' + save.musicName : 'Пока играет встроенная мелодия';
+    $('#music-name').textContent = save.musicName ? 'Сейчас: ' + save.musicName : 'Песня не выбрана — под телевизор просто танцуют';
     $('#set-music-del').classList.toggle('hidden', !save.musicName);
   };
   show();
@@ -1060,7 +1053,7 @@ function setupMusicSettings() {
     if (!confirm('Убрать свою музыку из телевизора?')) return;
     try { await idbDel('tvMusic'); } catch (e) {}
     beatBuf = null; delete save.musicName; persist(); show();
-    toast('Готово, снова играет встроенная мелодия');
+    toast('Готово, песня убрана');
   };
 }
 
