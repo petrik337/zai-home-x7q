@@ -2,7 +2,7 @@
    Весь код игры в одном файле, разбит на разделы с комментариями.
    ВАЖНО: при каждом обновлении увеличь VERSION (и в tools/make-assets.mjs оно подхватится само). */
 'use strict';
-const VERSION = '1.9.0';
+const VERSION = '1.9.1';
 
 // ------------------------------------------------------------------ утилиты
 const $ = (s) => document.querySelector(s);
@@ -295,8 +295,19 @@ function say(c, text, ms = 3200, rare = false) {
 
 function setExpr(c, e, ms = 1500) { c.expr = e; c.exprUntil = Date.now() + ms; }
 function hop(c, power = 2.2) { if (c.jump === 0) { c.vy = -power; c.jump = 0.01; } }
+function stopWalk(c) {
+  c.target = null;
+  const f = c.onArrive; c.onArrive = null;
+  if (f) f();
+}
 function walkTo(c, x) {
-  return new Promise((res) => { c.target = Math.max(18, Math.min(W - 18, x)); c.onArrive = res; });
+  stopWalk(c);                                   // прошлая прогулка считается законченной
+  return new Promise((res) => {
+    c.target = Math.max(18, Math.min(W - 18, x));
+    const limit = setTimeout(() => { if (c.onArrive === done) stopWalk(c); }, 8000);  // страховка
+    function done() { clearTimeout(limit); res(); }
+    c.onArrive = done;
+  });
 }
 
 // --- частицы: сердечки, «Z», ноты, звёздочки
@@ -482,7 +493,8 @@ async function toggleTV() {
   if (!tvOn) { stopMusic(); return; }
   if (Math.random() < 0.2) {
     startMusic(16000);
-    if (!sceneBusy && !sleeping) {
+    for (let i = 0; i < 30 && sceneBusy; i++) await sleep(200);   // ждём, пока закончится другая сценка
+    if (!sleeping) {
       sceneBusy = true;
       try { await sleep(800); while (tvOn && tvMusicUntil > Date.now() && room === 'bedroom' && !sleeping) { await danceScene(true); await sleep(700); } } finally { sceneBusy = false; }
     }
@@ -769,7 +781,7 @@ function onPointerDown(ev) {
     if (lamp) { toggleLamp(lamp); return; }
     if (room === 'bedroom' && inRect(lx, ly, TV.hit)) { toggleTV(); return; }
     if (room === 'bedroom' && inRect(lx, ly, MAC.hit)) { toggleMac(); return; }
-    if (room === 'bedroom' && inRect(lx, ly, WIN.hit) && !sceneBusy) { toggleWindow(); return; }
+    if (room === 'bedroom' && inRect(lx, ly, WIN.hit)) { toggleWindow(); return; }
     // тап по компьютеру в гостиной
     if (room === 'living' && lx >= 10 && lx <= 46 && ly >= 78 && ly <= 110) computerScene();
     return;
@@ -787,7 +799,7 @@ function onPointerMove(ev) {
   if (!drag.moved && Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) > 8) {
     drag.moved = true;
     clearTimeout(holdTimer); holdTimer = null;
-    c.dragging = true; c.target = null;
+    c.dragging = true; stopWalk(c);
     setExpr(c, 'happy', 60000);
     if (Math.random() < 0.5) say(c, phrase(PH.drag, 'drag'), 1500);
   }
@@ -999,7 +1011,7 @@ async function windowSillScene() {
   sceneBusy = true;
   const m = chars.milena, n = chars.nikita;
   try {
-    for (const c of [m, n]) { c.target = null; c.dragging = false; c.sitting = 'sill'; if (c.bubbleEl) { c.bubbleEl.remove(); c.bubbleEl = null; } }
+    for (const c of [m, n]) { stopWalk(c); c.dragging = false; c.sitting = 'sill'; if (c.bubbleEl) { c.bubbleEl.remove(); c.bubbleEl = null; } }
     const end = Date.now() + 8000;
     starAt = Date.now() + 1800;
     while (Date.now() < end && room === 'bedroom' && !sleeping) {
@@ -1041,7 +1053,7 @@ async function gamingScene() {
   const n = chars.nikita, m = chars.milena;
   await walkTo(n, CHAIR.x + 6);
   if (room !== 'living' || sleeping) return;
-  n.sitting = 'pc'; n.target = null;
+  n.sitting = 'pc'; stopWalk(n);
   if (n.bubbleEl) { n.bubbleEl.remove(); n.bubbleEl = null; }
   const end = Date.now() + 10000;
   while (Date.now() < end && room === 'living' && !sleeping) {
@@ -1154,6 +1166,13 @@ async function randomScene() {
     }
   } finally { sceneBusy = false; }
 }
+
+let busySince = 0;
+setInterval(() => {
+  if (!sceneBusy) { busySince = 0; return; }
+  if (!busySince) busySince = Date.now();
+  else if (Date.now() - busySince > 40000 && !(tvMusicUntil > Date.now())) { sceneBusy = false; busySince = 0; }
+}, 2000);
 
 function sceneTimer() {
   const every = (PH.sceneEverySec || 20) * 1000;
@@ -1328,7 +1347,7 @@ function goSleep() {
   if (sleeping) return;
   if (room !== 'bedroom') switchRoom('bedroom');
   sleeping = true; save.sleeps++; persist();
-  for (const c of Object.values(chars)) { c.dragging = false; c.target = null; if (c.bubbleEl) { c.bubbleEl.remove(); c.bubbleEl = null; } }
+  for (const c of Object.values(chars)) { c.dragging = false; stopWalk(c); if (c.bubbleEl) { c.bubbleEl.remove(); c.bubbleEl = null; } }
   sfx.happy();
   if (Math.random() < 0.85) {
     loveUntil = Date.now() + 9000;   // прячутся под одеяло, летят сердечки
@@ -1356,7 +1375,7 @@ function switchRoom(r) {
   if (r === 'bedroom') { chars.milena.x = 36; chars.nikita.x = 68; }
   else { chars.milena.x = 58; chars.nikita.x = 102; }
   chars.milena.y = chars.nikita.y = FEET;
-  chars.milena.target = chars.nikita.target = null;
+  stopWalk(chars.milena); stopWalk(chars.nikita);
 }
 
 // ------------------------------------------------------------------ письмо к годовщине
