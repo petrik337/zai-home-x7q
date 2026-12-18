@@ -2,7 +2,7 @@
    Весь код игры в одном файле, разбит на разделы с комментариями.
    ВАЖНО: при каждом обновлении увеличь VERSION (и в tools/make-assets.mjs оно подхватится само). */
 'use strict';
-const VERSION = '1.5.0';
+const VERSION = '1.5.1';
 
 // ------------------------------------------------------------------ утилиты
 const $ = (s) => document.querySelector(s);
@@ -110,15 +110,24 @@ async function ensureOffline() {
 }
 
 // Тихая проверка обновлений (когда есть интернет)
-async function checkUpdate() {
-  if (!('caches' in window) || !navigator.onLine) return;
+// manual = нажали кнопку в настройках (тогда показываем, что происходит)
+let updating = false, lastUpdateCheck = 0;
+async function checkUpdate(manual = false) {
+  if (!('caches' in window) || updating) return;
+  if (!manual && Date.now() - lastUpdateCheck < 10 * 60 * 1000) return;  // не чаще раза в 10 минут
+  lastUpdateCheck = Date.now();
+  updating = true;
   try {
+    if (manual) toast('Проверяю обновление…', 0);
     const list = await (await fetch('./assets.json', { cache: 'no-store' })).json();
-    if (list.version === VERSION) return;
-    const v = await downloadAll(() => {});
+    if (list.version === VERSION) { if (manual) toast('У тебя последняя версия 💛 (' + VERSION + ')'); return; }
+    if (manual) toast('Скачиваю обновление… 0%', 0);
+    const v = await downloadAll((p) => { if (manual) toast('Скачиваю обновление… ' + Math.round(p * 100) + '%', 0); });
     localStorage.setItem('zai-cached', v);
     toast('Есть обновление 🎁 — нажми, чтобы открыть', 0, () => location.reload());
-  } catch (e) {}
+  } catch (e) {
+    if (manual) toast('Не получилось 🙈 Проверь интернет и попробуй ещё раз', 4000);
+  } finally { updating = false; }
 }
 
 // ------------------------------------------------------------------ звук (простые «бипы», без файлов)
@@ -1165,6 +1174,7 @@ function setupSettings() {
   const upd = () => { $('#set-sound').textContent = save.sound ? '🔊 Звук: вкл' : '🔇 Звук: выкл'; };
   upd();
   $('#set-version').textContent = 'Версия игры: ' + VERSION;
+  $('#set-update').onclick = () => checkUpdate(true);
   $('#btn-settings').onclick = () => $('#settings').classList.remove('hidden');
   $('#set-sound').onclick = () => { save.sound = !save.sound; persist(); upd(); };
   $('#set-backup').onclick = async () => {
@@ -1276,7 +1286,7 @@ async function startGame() {
   loop();
   greet();
   sceneTimer();
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { save.lastVisit = Date.now(); persist(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { save.lastVisit = Date.now(); persist(); setTimeout(() => checkUpdate(), 1500); } });
   setTimeout(checkUpdate, 3000);
 }
 
