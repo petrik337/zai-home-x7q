@@ -2,7 +2,7 @@
    Весь код игры в одном файле, разбит на разделы с комментариями.
    ВАЖНО: при каждом обновлении увеличь VERSION (и в tools/make-assets.mjs оно подхватится само). */
 'use strict';
-const VERSION = '1.3.2';
+const VERSION = '1.4.0';
 
 // ------------------------------------------------------------------ утилиты
 const $ = (s) => document.querySelector(s);
@@ -159,10 +159,19 @@ function loadImages() {
 // ------------------------------------------------------------------ фразы
 let PH = null;
 const lastPhrase = {};
+// «Мешочек»: фразы перемешиваются и идут по очереди — одна и та же
+// не повторится, пока не прозвучат все остальные из этого списка.
+const phraseBags = {};
 function phrase(list, key) {
   if (!list || !list.length) return '';
-  let p;
-  for (let i = 0; i < 5; i++) { p = pick(list); if (p !== lastPhrase[key] || list.length === 1) break; }
+  let bag = phraseBags[key];
+  if (!bag || !bag.items.length || bag.src !== list) {
+    const items = list.slice();
+    for (let i = items.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [items[i], items[j]] = [items[j], items[i]]; }
+    if (items.length > 1 && items[0] === lastPhrase[key]) items.push(items.shift());
+    bag = phraseBags[key] = { src: list, items };
+  }
+  const p = bag.items.shift();
   lastPhrase[key] = p;
   return p;
 }
@@ -420,8 +429,20 @@ async function toggleTV() {
       sceneBusy = true;
       try { await sleep(800); while (tvOn && tvMusicUntil > Date.now() && room === 'bedroom' && !sleeping) { await danceScene(true); await sleep(700); } } finally { sceneBusy = false; }
     }
-  } else if (Math.random() < 0.5) {
-    say(chars.milena, pick(['зай давай посмотрим че нибудь?', 'что смотрим? 📺', 'включи сериальчик 🥺']), 2400);
+  } else if (!sleeping) {
+    // разговоры у телевизора: говорит то Милена, то Никита, иногда — диалог
+    const r = Math.random();
+    if (r < 0.35 && PH.tvChat) {
+      const [a, b] = phrase(PH.tvChat, 'tvChat');
+      const first = Math.random() < 0.5 ? chars.milena : chars.nikita;
+      say(first, a, 2600); setExpr(first, 'happy', 1200);
+      await sleep(2200);
+      say(other(first), b, 2600); setExpr(other(first), 'happy', 1500);
+    } else if (r < 0.65) {
+      say(chars.milena, phrase(PH.tvMilena, 'tvM'), 2600); setExpr(chars.milena, 'happy', 1200);
+    } else if (r < 0.95) {
+      say(chars.nikita, phrase(PH.tvNikita, 'tvN'), 2600); setExpr(chars.nikita, 'happy', 1200);
+    }
   }
 }
 
@@ -786,7 +807,7 @@ async function pokeScene() {
 }
 
 async function chatScene() {
-  const [a, b] = pick(PH.chat);
+  const [a, b] = phrase(PH.chat, 'chat');
   const m = chars.milena, n = chars.nikita;
   m.dir = n.x > m.x ? 1 : -1; n.dir = -m.dir;
   say(m, a, 2800); setExpr(m, 'happy', 1200);
