@@ -2,7 +2,7 @@
    Весь код игры в одном файле, разбит на разделы с комментариями.
    ВАЖНО: при каждом обновлении увеличь VERSION (и в tools/make-assets.mjs оно подхватится само). */
 'use strict';
-const VERSION = '1.9.1';
+const VERSION = '1.9.2';
 
 // ------------------------------------------------------------------ утилиты
 const $ = (s) => document.querySelector(s);
@@ -58,23 +58,47 @@ const isStandalone = window.navigator.standalone === true ||
 
 // ------------------------------------------------------------------ офлайн: скачивание всех файлов
 const CACHE = 'zai-game';
+// fetch с ограничением по времени — чтобы плохая сеть не «вешала» проверку навсегда
+function fetchT(url, opts = {}, ms = 20000) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  return fetch(url, { ...opts, signal: ctl.signal }).finally(() => clearTimeout(t));
+}
+
 async function downloadAll(onProgress) {
-  const res = await fetch('./assets.json', { cache: 'no-store' });
-  const list = await res.json();
+  const list = await (await fetchT('./assets.json', { cache: 'no-store' })).json();
+  const main = await caches.open(CACHE);
+  // качаем только то, что изменилось (у каждого файла есть «отпечаток»)
+  let prev = {};
+  try { prev = JSON.parse(localStorage.getItem('zai-hashes') || '{}'); } catch (e) {}
+  const hashes = list.hashes || {};
+  const need = [];
+  for (const path of list.files) {
+    const url = new URL(path, location.href).href;
+    const same = hashes[path] && prev[path] === hashes[path] && (await main.match(url));
+    if (!same) need.push([path, url]);
+  }
   await caches.delete('zai-tmp');
   const tmp = await caches.open('zai-tmp');
   let done = 0;
-  for (const path of list.files) {
-    const url = new URL(path, location.href).href;
-    const r = await fetch(url, { cache: 'reload' });
-    if (!r.ok) throw new Error('не скачалось: ' + path);
-    await tmp.put(url, r);
-    onProgress(++done / list.files.length);
+  const total = Math.max(1, need.length);
+  onProgress(0);
+  // по 6 файлов одновременно
+  for (let i = 0; i < need.length; i += 6) {
+    await Promise.all(need.slice(i, i + 6).map(async ([path, url]) => {
+      let r;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try { r = await fetchT(url, { cache: 'reload' }); if (r.ok) break; } catch (e) { r = null; }
+      }
+      if (!r || !r.ok) throw new Error('не скачалось: ' + path);
+      await tmp.put(url, r);
+      onProgress(++done / total);
+    }));
   }
   // всё скачалось целиком — только теперь заменяем старую версию
-  const main = await caches.open(CACHE);
   for (const req of await tmp.keys()) await main.put(req, await tmp.match(req));
   await caches.delete('zai-tmp');
+  localStorage.setItem('zai-hashes', JSON.stringify(hashes));
   return list.version;
 }
 
@@ -111,23 +135,29 @@ async function ensureOffline() {
 
 // Тихая проверка обновлений (когда есть интернет)
 // manual = нажали кнопку в настройках (тогда показываем, что происходит)
-let updating = false, lastUpdateCheck = 0;
+let updating = false, lastUpdateCheck = 0, showUpdateProgress = false;
 async function checkUpdate(manual = false) {
-  if (!('caches' in window) || updating) return;
+  if (!('caches' in window)) { if (manual) toast('Этот браузер не умеет обновляться 🙈'); return; }
+  if (updating) {   // уже проверяет/качает в фоне — просто покажем, как идёт
+    if (manual) { showUpdateProgress = true; toast('Уже скачиваю обновление… подожди чуть-чуть', 0); }
+    return;
+  }
   if (!manual && Date.now() - lastUpdateCheck < 10 * 60 * 1000) return;  // не чаще раза в 10 минут
   lastUpdateCheck = Date.now();
   updating = true;
+  showUpdateProgress = manual;
   try {
     if (manual) toast('Проверяю обновление…', 0);
-    const list = await (await fetch('./assets.json', { cache: 'no-store' })).json();
+    const list = await (await fetchT('./assets.json', { cache: 'no-store' }, 15000)).json();
     if (list.version === VERSION) { if (manual) toast('У тебя последняя версия 💛 (' + VERSION + ')'); return; }
-    if (manual) toast('Скачиваю обновление… 0%', 0);
-    const v = await downloadAll((p) => { if (manual) toast('Скачиваю обновление… ' + Math.round(p * 100) + '%', 0); });
+    if (showUpdateProgress) toast('Скачиваю обновление… 0%', 0);
+    const v = await downloadAll((p) => { if (showUpdateProgress) toast('Скачиваю обновление… ' + Math.round(p * 100) + '%', 0); });
     localStorage.setItem('zai-cached', v);
     toast('Есть обновление 🎁 — нажми, чтобы открыть', 0, () => location.reload());
   } catch (e) {
-    if (manual) toast('Не получилось 🙈 Проверь интернет и попробуй ещё раз', 4000);
-  } finally { updating = false; }
+    if (manual || showUpdateProgress) toast('Не получилось 🙈 Связь с сайтом рвётся. Попробуй другую сеть или VPN и нажми ещё раз', 6000);
+    lastUpdateCheck = 0;
+  } finally { updating = false; showUpdateProgress = false; }
 }
 
 // ------------------------------------------------------------------ звук (простые «бипы», без файлов)
