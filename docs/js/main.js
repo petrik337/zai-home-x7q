@@ -2,7 +2,7 @@
    Весь код игры в одном файле, разбит на разделы с комментариями.
    ВАЖНО: при каждом обновлении увеличь VERSION (и в tools/make-assets.mjs оно подхватится само). */
 'use strict';
-const VERSION = '1.9.2';
+const VERSION = '1.10.0';
 
 // ------------------------------------------------------------------ утилиты
 const $ = (s) => document.querySelector(s);
@@ -273,6 +273,31 @@ function special() {
   };
 }
 const LETTER_DATE = new Date('2026-12-27T00:00:00');
+
+// ------------------------------------------------------------------ счётчик «сколько мы вместе»
+// Считаем по календарным дням в часовом поясе телефона: новый день — ровно в полночь по её часам.
+const START = { y: 2025, m: 12, d: 27 };
+function daysTogether() {
+  const t = now();
+  const today = Date.UTC(t.getFullYear(), t.getMonth(), t.getDate());
+  const start = Date.UTC(START.y, START.m - 1, START.d);
+  return Math.floor((today - start) / 86400000);
+}
+function plural(n, one, few, many) {
+  const a = n % 10, b = n % 100;
+  if (a === 1 && b !== 11) return one;
+  if (a >= 2 && a <= 4 && (b < 12 || b > 14)) return few;
+  return many;
+}
+function renderDays() {
+  const el = $('#days');
+  if (!el) return;
+  const n = daysTogether();
+  const t = now(), anniv = t.getMonth() === 11 && t.getDate() === 27 && n > 0;
+  const years = Math.round(n / 365);
+  el.innerHTML = `<img src="assets/icons/heart.png" alt=""><b>${n}</b> ${plural(n, 'день', 'дня', 'дней')} вместе` +
+    (anniv ? `<span>🎉 ${years} ${plural(years, 'год', 'года', 'лет')}!</span>` : '');
+}
 function letterOpen() { return now() >= LETTER_DATE; }
 
 // ------------------------------------------------------------------ сцена и персонажи
@@ -1573,10 +1598,12 @@ async function startGame() {
   setupFridge();
   $('#btn-letter').onclick = openLetter;
   setupSettings();
+  renderDays();
+  setInterval(renderDays, 20000);   // проверяем раз в 20 секунд — в полночь число само прибавится
   loop();
   greet();
   sceneTimer();
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { save.lastVisit = Date.now(); persist(); setTimeout(() => checkUpdate(), 1500); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { renderDays(); save.lastVisit = Date.now(); persist(); setTimeout(() => checkUpdate(), 1500); } });
   setTimeout(checkUpdate, 3000);
 }
 

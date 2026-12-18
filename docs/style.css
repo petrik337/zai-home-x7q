@@ -149,3 +149,15 @@ ol { text-align: left; padding-left: 22px; margin: 4px 0; }
   background: #fff; border: 2px solid #eadfd6; border-radius: 12px; padding: 6px 2px; font-size: 10px; font-weight: 700; color: #4a2c2a; min-height: 78px; }
 .ward-item img { max-width: 52px; max-height: 46px; image-rendering: pixelated; transform: scale(1.4); transform-origin: bottom center; margin-top: 10px; }
 .ward-item.on { border-color: #e8486b; background: #ffeef2; }
+
+/* счётчик дней */
+#days {
+  position: absolute; top: calc(env(safe-area-inset-top) + 8px); left: 50%; transform: translateX(-50%);
+  z-index: 2; pointer-events: none; white-space: nowrap;
+  background: #fff8f2e6; border-radius: 14px; padding: 6px 10px;
+  font-size: 13px; font-weight: 700; color: #6b4a40;
+  display: flex; flex-direction: column; align-items: center; line-height: 1.2;
+}
+#days img { width: 18px; height: 18px; image-rendering: pixelated; }
+#days b { font-size: 22px; color: #e8486b; }
+#days span { font-size: 12px; color: #e8486b; margin-top: 2px; }

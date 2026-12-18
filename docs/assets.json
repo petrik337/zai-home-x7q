@@ -1,5 +1,5 @@
 {
- "version": "1.9.2",
+ "version": "1.10.0",
  "files": [
   "./",
   "./assets/bed_blanket.png",
@@ -457,11 +457,11 @@
   "./assets/wear/thumbs/nikita_top_tee_stripes.png": "88baed8429",
   "./assets/wear/thumbs/nikita_top_tux.png": "9c9f2f305a",
   "./assets/wear/wardrobe.json": "8ae47db2d6",
-  "./index.html": "100848636a",
-  "./js/main.js": "23bd72f962",
+  "./index.html": "fe567be5be",
+  "./js/main.js": "c09d953b0d",
   "./manifest.webmanifest": "7866a787ff",
   "./phrases.json": "a237b17f12",
-  "./style.css": "fa3618aafd",
-  "./": "100848636a"
+  "./style.css": "9b8b4375f3",
+  "./": "fe567be5be"
  }
 }
