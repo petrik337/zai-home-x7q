@@ -2,7 +2,7 @@
    Весь код игры в одном файле, разбит на разделы с комментариями.
    ВАЖНО: при каждом обновлении увеличь VERSION (и в tools/make-assets.mjs оно подхватится само). */
 'use strict';
-const VERSION = '1.2.2';
+const VERSION = '1.3.0';
 
 // ------------------------------------------------------------------ утилиты
 const $ = (s) => document.querySelector(s);
@@ -348,14 +348,39 @@ let tvOn = false, tvMusicUntil = 0, musicTimer = null;
 // Своя простая мелодия (не песня 9mice — чужую музыку класть в игру нельзя).
 const TUNE = [440, 523, 659, 587, 523, 440, 392, 440, 349, 440, 523, 494, 440, 392, 330, 392];
 const BASS = [110, 87, 98, 82];
-// Бит Никиты (assets/music/beat.mp3). Если файла нет — играет простая мелодия.
+// Своя музыка для телевизора: Милена выбирает песню в настройках.
+// Файл хранится ТОЛЬКО в её телефоне (IndexedDB) — на сайт ничего не загружается.
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('zai-media', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('files');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function idbDo(mode, fn) {
+  const db = await idb();
+  return new Promise((res, rej) => {
+    const tx = db.transaction('files', mode);
+    const req = fn(tx.objectStore('files'));
+    tx.oncomplete = () => res(req && req.result);
+    tx.onerror = () => rej(tx.error);
+  });
+}
+const idbGet = (k) => idbDo('readonly', (st) => st.get(k));
+const idbPut = (k, v) => idbDo('readwrite', (st) => st.put(v, k));
+const idbDel = (k) => idbDo('readwrite', (st) => st.delete(k));
+
 let beatBuf = null, beatSrc = null;
+function decode(ab) {
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+  return new Promise((res, rej) => audio.decodeAudioData(ab.slice(0), res, rej));
+}
 async function loadBeat() {
   if (beatBuf) return beatBuf;
-  const r = await fetch('assets/music/beat.mp3');
-  if (!r.ok) throw new Error('нет бита');
-  const ab = await r.arrayBuffer();
-  beatBuf = await new Promise((res, rej) => audio.decodeAudioData(ab, res, rej));
+  const rec = await idbGet('tvMusic');
+  if (!rec || !rec.data) throw new Error('своей музыки нет');
+  beatBuf = await decode(rec.data);
   return beatBuf;
 }
 async function startMusic(ms) {
@@ -1008,7 +1033,40 @@ function openLetter() {
 }
 
 // ------------------------------------------------------------------ настройки
+function setupMusicSettings() {
+  const show = () => {
+    $('#music-name').textContent = save.musicName ? 'Сейчас: ' + save.musicName : 'Пока играет встроенная мелодия';
+    $('#set-music-del').classList.toggle('hidden', !save.musicName);
+  };
+  show();
+  $('#set-music').onclick = () => $('#music-file').click();
+  $('#music-file').onchange = async (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    if (f.size > 40 * 1024 * 1024) { toast('Файл слишком большой 🙈 (до 40 МБ)'); return; }
+    toast('Сохраняю песню…', 0);
+    try {
+      const data = await f.arrayBuffer();
+      await decode(data);                       // проверяем, что телефон умеет это играть
+      await idbPut('tvMusic', { name: f.name, type: f.type, data });
+      beatBuf = null;
+      save.musicName = f.name.replace(/\.[^.]+$/, ''); persist(); show();
+      toast('Песня сохранена 💛 Включи телевизор в спальне', 3500);
+    } catch (err) {
+      toast('Не получилось прочитать этот файл 🙈 Попробуй mp3 или m4a', 4000);
+    }
+  };
+  $('#set-music-del').onclick = async () => {
+    if (!confirm('Убрать свою музыку из телевизора?')) return;
+    try { await idbDel('tvMusic'); } catch (e) {}
+    beatBuf = null; delete save.musicName; persist(); show();
+    toast('Готово, снова играет встроенная мелодия');
+  };
+}
+
 function setupSettings() {
+  setupMusicSettings();
   const upd = () => { $('#set-sound').textContent = save.sound ? '🔊 Звук: вкл' : '🔇 Звук: выкл'; };
   upd();
   $('#set-version').textContent = 'Версия игры: ' + VERSION;
