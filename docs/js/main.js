@@ -2,7 +2,7 @@
    Весь код игры в одном файле, разбит на разделы с комментариями.
    ВАЖНО: при каждом обновлении увеличь VERSION (и в tools/make-assets.mjs оно подхватится само). */
 'use strict';
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 
 // ------------------------------------------------------------------ утилиты
 const $ = (s) => document.querySelector(s);
@@ -145,9 +145,48 @@ const sfx = {
 
 // ------------------------------------------------------------------ картинки
 const IMG = {};
-function loadImages() {
+// Гардероб: персонаж собирается из слоёв (тело, низ, обувь, верх, голова, аксессуары)
+let WARDROBE = null;
+const EXPRS = { nikita: ['open', 'blink', 'happy'], milena: ['open', 'blink', 'happy', 'angry'] };
+async function loadWardrobe() {
+  try { WARDROBE = await (await fetch('assets/wear/wardrobe.json')).json(); } catch (e) { WARDROBE = null; return []; }
+  save.outfit = save.outfit || {};
+  const names = [];
+  for (const who of ['nikita', 'milena']) {
+    const w = WARDROBE[who];
+    const o = save.outfit[who] = { ...w.default, ...(save.outfit[who] || {}) };
+    for (const slot of ['top', 'bottom', 'shoes']) if (!w.slots[slot].some((i) => i.id === o[slot])) o[slot] = w.default[slot];
+    o.acc = (o.acc || []).filter((a) => w.slots.acc.some((i) => i.id === a));
+    names.push(`wear/${who}_body`);
+    for (const e of EXPRS[who]) names.push(`wear/${who}_head_${e}`);
+    for (const [slot, list] of Object.entries(w.slots)) for (const it of list) names.push(`wear/${who}_${slot}_${it.id}`);
+  }
+  return names;
+}
+const composed = new Map();
+function composeChar(who, expr) {
+  const o = save.outfit && save.outfit[who];
+  if (!WARDROBE || !o) return IMG[who + (expr === 'open' ? '' : '_' + expr)];
+  if (!EXPRS[who].includes(expr)) expr = 'open';
+  const key = who + '|' + expr + '|' + o.top + o.bottom + o.shoes + o.acc.join(',');
+  let cvs = composed.get(key);
+  if (cvs) return cvs;
+  const body = IMG[`wear/${who}_body`];
+  if (!body || !body.width) return IMG[who];
+  cvs = document.createElement('canvas');
+  cvs.width = body.width; cvs.height = body.height;
+  const g = cvs.getContext('2d');
+  const layers = [`${who}_body`, `${who}_bottom_${o.bottom}`, `${who}_shoes_${o.shoes}`, `${who}_top_${o.top}`,
+    `${who}_head_${expr}`, ...o.acc.map((a) => `${who}_acc_${a}`)];
+  for (const l of layers) { const im = IMG['wear/' + l]; if (im && im.width) g.drawImage(im, 0, 0); }
+  composed.set(key, cvs);
+  return cvs;
+}
+
+async function loadImages() {
+  const wear = await loadWardrobe();
   const names = ['nikita', 'nikita_blink', 'nikita_happy', 'milena', 'milena_blink', 'milena_happy', 'milena_angry',
-    'room_living', 'room_bedroom', 'bed_pillows', 'bed_blanket'];
+    'room_living', 'room_bedroom', 'bed_pillows', 'bed_blanket', ...wear];
   return Promise.all(names.map((n) => new Promise((res) => {
     const im = new Image();
     im.onload = res; im.onerror = res;
@@ -467,7 +506,7 @@ function charImage(c) {
   const t = Date.now();
   let e = t < c.exprUntil ? c.expr : 'open';
   if (e === 'open' && t < c.blinkUntil) e = 'blink';
-  return IMG[c.name + (e === 'open' ? '' : '_' + e)];
+  return composeChar(c.name, e);
 }
 
 function drawChar(c) {
@@ -515,7 +554,7 @@ function render() {
       px(84, 148 - w, 50, 1, '#d4d3db');
     } else if (sleeping) {
       // головы на подушках, глазки закрыты
-      const m = IMG.milena_blink, n = IMG.nikita_blink;
+      const m = composeChar('milena', 'blink'), n = composeChar('nikita', 'blink');
       if (m.width) ctx.drawImage(m, 0, 0, 34, 30, offX + 70 * scale, offY + 128 * scale, 34 * scale, 30 * scale);
       if (n.width) ctx.drawImage(n, 0, 0, 34, 30, offX + 104 * scale, offY + 126 * scale, 34 * scale, 30 * scale);
       drawImg(IMG.bed_blanket, 0, 0);
@@ -991,6 +1030,49 @@ function feed(c, id) {
   say(c, phrase(PH[key] || ['ням 😋'], key + c.name), 2400);
 }
 
+// ------------------------------------------------------------------ гардероб (окно)
+let wardWho = 'milena';
+const SLOT_NAMES = { top: 'Верх', bottom: 'Низ', shoes: 'Обувь', acc: 'Аксессуары' };
+function openWardrobe() {
+  if (!WARDROBE) { toast('Гардероб ещё загружается…'); return; }
+  $('#wardrobe').classList.remove('hidden');
+  renderWardrobe();
+}
+function renderWardrobe() {
+  document.querySelectorAll('#ward-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.who === wardWho));
+  // крупный предпросмотр
+  const pv = $('#ward-preview'), im = composeChar(wardWho, 'happy');
+  pv.width = im.width; pv.height = im.height;
+  const g = pv.getContext('2d'); g.clearRect(0, 0, pv.width, pv.height); g.drawImage(im, 0, 0);
+  const o = save.outfit[wardWho], box = $('#ward-slots');
+  box.innerHTML = '';
+  for (const [slot, list] of Object.entries(WARDROBE[wardWho].slots)) {
+    const h = document.createElement('div'); h.className = 'ward-slot'; h.textContent = SLOT_NAMES[slot] || slot;
+    box.appendChild(h);
+    const grid = document.createElement('div'); grid.className = 'ward-grid';
+    for (const it of list) {
+      const on = slot === 'acc' ? o.acc.includes(it.id) : o[slot] === it.id;
+      const b = document.createElement('button');
+      b.className = 'ward-item' + (on ? ' on' : '');
+      b.innerHTML = `<img src="assets/wear/thumbs/${wardWho}_${slot}_${it.id}.png" alt=""><span>${it.name}</span>`;
+      b.onclick = () => wearItem(wardWho, slot, it.id);
+      grid.appendChild(b);
+    }
+    box.appendChild(grid);
+  }
+}
+function wearItem(who, slot, id) {
+  const o = save.outfit[who];
+  if (slot === 'acc') o.acc = o.acc.includes(id) ? o.acc.filter((a) => a !== id) : [...o.acc, id];
+  else o[slot] = id;
+  persist();
+  const c = chars[who];
+  setExpr(c, 'happy', 1600); hop(c, 1.5); sfx.tap();
+  burst(c.x, c.y - 50, 'star', 3, '#f0c75e');
+  if (Math.random() < 0.6) say(c, phrase(PH.outfit || ['как я тебе? 😏'], 'outfit' + who), 2200);
+  renderWardrobe();
+}
+
 // ------------------------------------------------------------------ сон
 let loveUntil = 0;
 function goSleep() {
@@ -1183,6 +1265,8 @@ async function startGame() {
   window.addEventListener('pointercancel', onPointerUp);
   document.querySelectorAll('#nav [data-room]').forEach((b) => (b.onclick = () => switchRoom(b.dataset.room)));
   $('#btn-fridge').onclick = () => $('#fridge').classList.toggle('hidden');
+  $('#btn-wardrobe').onclick = openWardrobe;
+  document.querySelectorAll('#ward-tabs button').forEach((b) => (b.onclick = () => { wardWho = b.dataset.who; renderWardrobe(); }));
   $('#fridge-close').onclick = () => $('#fridge').classList.add('hidden');
   window.addEventListener('pointermove', onPointerMove);
   setupBars();

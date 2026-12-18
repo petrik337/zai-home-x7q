@@ -1,0 +1,202 @@
+{
+ "nikita": {
+  "default": {
+   "top": "tee_black",
+   "bottom": "jeans_light",
+   "shoes": "boots_tan",
+   "acc": [
+    "chain"
+   ]
+  },
+  "slots": {
+   "top": [
+    {
+     "id": "tee_black",
+     "name": "Чёрная футболка"
+    },
+    {
+     "id": "tee_cross",
+     "name": "Футболка с крестом"
+    },
+    {
+     "id": "tee_megadeth",
+     "name": "Megadeth"
+    },
+    {
+     "id": "tee_stripes",
+     "name": "Тельняшка"
+    },
+    {
+     "id": "long_red",
+     "name": "Красный лонгслив"
+    },
+    {
+     "id": "jacket_red",
+     "name": "Красная куртка"
+    },
+    {
+     "id": "hoodie_fur",
+     "name": "Зипка с мехом"
+    },
+    {
+     "id": "shirt_black",
+     "name": "Чёрная рубашка"
+    },
+    {
+     "id": "sweater_ny",
+     "name": "Новогодний свитер"
+    },
+    {
+     "id": "pajama_top",
+     "name": "Пижама"
+    }
+   ],
+   "bottom": [
+    {
+     "id": "jeans_light",
+     "name": "Рваные джинсы"
+    },
+    {
+     "id": "jeans_blue",
+     "name": "Широкие джинсы"
+    },
+    {
+     "id": "pants_black",
+     "name": "Чёрные брюки"
+    },
+    {
+     "id": "sweat_gray",
+     "name": "Серые треники"
+    },
+    {
+     "id": "pajama_pants",
+     "name": "Пижамные штаны"
+    }
+   ],
+   "shoes": [
+    {
+     "id": "boots_tan",
+     "name": "Тимбы"
+    },
+    {
+     "id": "sneakers_gray",
+     "name": "Серые кроссы"
+    },
+    {
+     "id": "sneakers_black",
+     "name": "Чёрные кроссы"
+    },
+    {
+     "id": "slippers",
+     "name": "Тапочки"
+    }
+   ],
+   "acc": [
+    {
+     "id": "chain",
+     "name": "Цепочка с крестиком"
+    },
+    {
+     "id": "cap",
+     "name": "Кепка Sox"
+    }
+   ]
+  }
+ },
+ "milena": {
+  "default": {
+   "top": "cardigan",
+   "bottom": "flare_black",
+   "shoes": "boots_black",
+   "acc": [
+    "necklace"
+   ]
+  },
+  "slots": {
+   "top": [
+    {
+     "id": "cardigan",
+     "name": "Ажурный кардиган"
+    },
+    {
+     "id": "fur_coat",
+     "name": "Пушистая шубка"
+    },
+    {
+     "id": "shirt_stripe",
+     "name": "Рубашка в полоску"
+    },
+    {
+     "id": "halter_dots",
+     "name": "Топ в горошек"
+    },
+    {
+     "id": "hoodie_zip",
+     "name": "Чёрная зипка"
+    },
+    {
+     "id": "white_tee",
+     "name": "Белая кофточка"
+    },
+    {
+     "id": "sweater_ny",
+     "name": "Новогодний свитер"
+    },
+    {
+     "id": "pajama_top",
+     "name": "Пижама"
+    }
+   ],
+   "bottom": [
+    {
+     "id": "flare_black",
+     "name": "Чёрный клёш"
+    },
+    {
+     "id": "jeans_black",
+     "name": "Чёрные джинсы"
+    },
+    {
+     "id": "jeans_blue",
+     "name": "Голубые джинсы"
+    },
+    {
+     "id": "skirt_black",
+     "name": "Чёрная юбка"
+    },
+    {
+     "id": "pajama_pants",
+     "name": "Пижамные штаны"
+    }
+   ],
+   "shoes": [
+    {
+     "id": "boots_black",
+     "name": "Чёрные ботинки"
+    },
+    {
+     "id": "sneakers_white",
+     "name": "Белые кроссы"
+    },
+    {
+     "id": "slippers",
+     "name": "Тапочки"
+    }
+   ],
+   "acc": [
+    {
+     "id": "necklace",
+     "name": "Цепочка с клевером"
+    },
+    {
+     "id": "bag",
+     "name": "Сумочка"
+    },
+    {
+     "id": "glasses",
+     "name": "Очки"
+    }
+   ]
+  }
+ }
+}

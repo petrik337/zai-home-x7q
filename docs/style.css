@@ -75,9 +75,9 @@ ol { text-align: left; padding-left: 22px; margin: 4px 0; }
 }
 #nav button {
   font: inherit; background: none; border: 0; border-radius: 14px;
-  padding: 4px 6px; display: flex; flex-direction: column; align-items: center; color: #fff; min-width: 62px;
+  padding: 4px 2px; display: flex; flex-direction: column; align-items: center; color: #fff; min-width: 54px;
 }
-#nav button img { width: 42px; height: 42px; image-rendering: pixelated; filter: drop-shadow(0 2px 0 #0004); }
+#nav button img { width: 38px; height: 38px; image-rendering: pixelated; filter: drop-shadow(0 2px 0 #0004); }
 #nav button span { font-size: 11px; font-weight: 800; margin-top: 1px; text-shadow: 0 1px 2px #000a, 0 0 4px #0006; }
 #nav button.on img { transform: translateY(-4px) scale(1.12); }
 #nav button.on span { color: #ffe3ea; }
@@ -135,3 +135,17 @@ ol { text-align: left; padding-left: 22px; margin: 4px 0; }
   background: #e8486b; color: #fff; font-weight: 700; padding: 12px 18px; border-radius: 16px; z-index: 20;
   box-shadow: 0 4px 0 #b9304f; font-size: 16px; max-width: 90%; text-align: center;
 }
+
+/* гардероб */
+.paper.ward { max-width: 460px; padding: 14px; height: 100%; }
+#ward-tabs { display: flex; gap: 8px; width: 100%; margin-bottom: 6px; }
+#ward-tabs button { flex: 1; font: inherit; font-weight: 800; font-size: 16px; padding: 10px; border-radius: 14px; border: 2px solid #e9c9b6; background: #fff; color: #6b4a40; }
+#ward-tabs button.on { background: #e8486b; border-color: #e8486b; color: #fff; }
+#ward-preview { width: 136px; image-rendering: pixelated; margin: 4px 0; background: #f3e6d6; border-radius: 16px; padding: 6px; box-sizing: content-box; }
+#ward-slots { width: 100%; overflow-y: auto; flex: 1; text-align: left; }
+.ward-slot { font-weight: 800; color: #6b4a40; margin: 10px 2px 6px; }
+.ward-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.ward-item { font: inherit; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px;
+  background: #fff; border: 2px solid #eadfd6; border-radius: 12px; padding: 6px 2px; font-size: 10px; font-weight: 700; color: #4a2c2a; min-height: 78px; }
+.ward-item img { max-width: 52px; max-height: 46px; image-rendering: pixelated; transform: scale(1.4); transform-origin: bottom center; margin-top: 10px; }
+.ward-item.on { border-color: #e8486b; background: #ffeef2; }

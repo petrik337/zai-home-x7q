@@ -65,6 +65,7 @@
     <nav id="nav">
       <button data-room="living" class="on"><img src="assets/icons/sofa.png" alt=""><span>Гостиная</span></button>
       <button data-room="bedroom"><img src="assets/icons/bed.png" alt=""><span>Спальня</span></button>
+      <button id="btn-wardrobe"><img src="assets/icons/hanger.png" alt=""><span>Гардероб</span></button>
       <button id="btn-fridge"><img src="assets/icons/fridge.png" alt=""><span>Холодильник</span></button>
       <button id="btn-letter"><img src="assets/icons/letter.png" alt=""><span>Письмо</span></button>
       <button id="btn-settings"><img src="assets/icons/gear.png" alt=""><span>Настройки</span></button>
@@ -76,6 +77,16 @@
     <div class="paper">
       <div id="letter-body"></div>
       <button class="btn" data-close>Закрыть 💛</button>
+    </div>
+  </div>
+
+  <!-- Гардероб -->
+  <div id="wardrobe" class="modal hidden">
+    <div class="paper ward">
+      <div id="ward-tabs"><button data-who="milena" class="on">Милена</button><button data-who="nikita">Никита</button></div>
+      <canvas id="ward-preview"></canvas>
+      <div id="ward-slots"></div>
+      <button class="btn" data-close>Готово 💛</button>
     </div>
   </div>
 
