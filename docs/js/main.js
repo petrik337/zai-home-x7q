@@ -2,7 +2,7 @@
    Весь код игры в одном файле, разбит на разделы с комментариями.
    ВАЖНО: при каждом обновлении увеличь VERSION (и в tools/make-assets.mjs оно подхватится само). */
 'use strict';
-const VERSION = '1.6.0';
+const VERSION = '1.7.0';
 
 // ------------------------------------------------------------------ утилиты
 const $ = (s) => document.querySelector(s);
@@ -195,7 +195,7 @@ function composeChar(who, expr) {
 async function loadImages() {
   const wear = await loadWardrobe();
   const names = ['nikita', 'nikita_blink', 'nikita_happy', 'milena', 'milena_blink', 'milena_happy', 'milena_angry',
-    'room_living', 'room_bedroom', 'room_chair', 'bed_pillows', 'bed_blanket', 'wear/nikita_back', 'wear/nikita_back_cap', ...wear];
+    'room_living', 'room_bedroom', 'room_chair', 'bed_pillows', 'bed_blanket', 'wear/nikita_back', 'wear/nikita_back_cap', 'wear/milena_back', ...wear];
   return Promise.all(names.map((n) => new Promise((res) => {
     const im = new Image();
     im.onload = res; im.onerror = res;
@@ -294,6 +294,7 @@ function walkTo(c, x) {
 
 // --- частицы: сердечки, «Z», ноты, звёздочки
 const GLYPH = {
+  dot: ['X'],
   heart: ['.XX.XX.', 'XXXXXXX', 'XXXXXXX', '.XXXXX.', '..XXX..', '...X...'],
   small: ['X.X', 'XXX', '.X.'],
   z: ['XXX', '..X', '.X.', 'X..', 'XXX'],
@@ -552,7 +553,9 @@ function render() {
   const sp = special();
   if (room === 'bedroom') {
     drawSky();
+    drawShootingStar();
     drawImg(IMG.room_bedroom, 0, 0);
+    drawWindow();
     drawImg(IMG.bed_pillows, 0, 0);
     if (sleeping && Date.now() < loveUntil) {
       drawImg(IMG.bed_blanket, 0, 0);
@@ -568,14 +571,15 @@ function render() {
       if (n.width) ctx.drawImage(n, 0, 0, 34, 30, offX + 104 * scale, offY + 126 * scale, 34 * scale, 30 * scale);
       drawImg(IMG.bed_blanket, 0, 0);
     } else drawImg(IMG.bed_blanket, 0, 0);
+    if (chars.milena.sitting === 'sill') { drawBack('milena', SILL.milena, 106); drawBack('nikita', SILL.nikita, 106); }
   } else {
     drawImg(IMG.room_living, 0, 0);
     drawPC();
     const n = chars.nikita;
-    if (n.sitting) {   // Никита сидит за компом спиной к нам и чуть покачивается
+    if (n.sitting === 'pc') {   // Никита сидит за компом спиной к нам и чуть покачивается
       const capOn = save.outfit && save.outfit.nikita && save.outfit.nikita.acc.includes('cap');
       const bob = Math.floor(Date.now() / 300) % 2;
-      drawImg(IMG[capOn ? 'wear/nikita_back_cap' : 'wear/nikita_back'], CHAIR.x - 17 + bob, CHAIR.headY - 26);
+      drawBack('nikita', CHAIR.x + bob, CHAIR.headY + 4);
     }
     drawImg(IMG.room_chair, 0, 0);
   }
@@ -610,6 +614,13 @@ function render() {
     g.addColorStop(0, `rgba(255,214,140,${a})`); g.addColorStop(1, 'rgba(255,214,140,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height);
   }
+  if (room === 'bedroom' && starAt && Date.now() > starAt && Date.now() < starAt + 3200) {
+    const k = (Date.now() - starAt) / 3200, a = 0.4 * Math.sin(Math.min(1, k * 2.2) * Math.PI / 2) * (1 - k);
+    const [cx, cy] = [offX + 80 * scale, offY + 50 * scale];
+    const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, 120 * scale);
+    g.addColorStop(0, `rgba(235,242,255,${a})`); g.addColorStop(1, 'rgba(235,242,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height);
+  }
   if (room === 'bedroom' && tvOn) {
     const hue = (Date.now() / 25) % 360;
     const [cx, cy] = [offX + TV.glow[0] * scale, offY + TV.glow[1] * scale];
@@ -625,7 +636,7 @@ function render() {
   for (const c of order) {
     if (!c.bubbleEl) continue;
     if (Date.now() > c.bubbleUntil) { c.bubbleEl.remove(); c.bubbleEl = null; continue; }
-    let [bx, by] = sleeping ? toCss(c === chars.milena ? 87 : 121, 124) : c.sitting ? toCss(CHAIR.x, CHAIR.headY - 28) : toCss(c.x, c.y - 50 + c.jump);
+    let [bx, by] = sleeping ? toCss(c === chars.milena ? 87 : 121, 124) : c.sitting === 'pc' ? toCss(CHAIR.x, CHAIR.headY - 28) : c.sitting === 'sill' ? toCss(SILL[c.name], 66) : toCss(c.x, c.y - 50 + c.jump);
     const w = c.bubbleEl.offsetWidth, h = c.bubbleEl.offsetHeight, half = w / 2;
     bx = Math.max(half + 6, Math.min(stageW - half - 6, bx));
     // если облачко налезает на соседнее — сдвигаем вправо, а если не влезает — поднимаем выше
@@ -678,6 +689,8 @@ function update() {
     say(chars.milena, phrase(PH.afterLove, 'al'), 4000);
   }
   updateNeeds(dt);
+  if (room === 'bedroom' && windowOpen && Math.random() < dt * 3)
+    particles.push({ x: rnd(46, 76), y: rnd(30, 90), vx: rnd(0.15, 0.4), vy: rnd(0.05, 0.25), life: 2.2, age: 0, kind: 'dot', color: '#eef5ff' });
   if (sleeping && nowMs >= loveUntil && Math.random() < dt * 1.2) {
     particles.push({ x: rnd(92, 132), y: 124, vx: rnd(0.05, 0.15), vy: -0.35, life: 2.5, age: 0, kind: 'z', color: '#dfe6ff' });
     if (Math.random() < 0.35) burst(112, 120, 'heart', 1, '#ff7a9a');
@@ -720,15 +733,19 @@ function onPointerDown(ev) {
     const l = hitLamp(lx, ly);
     if (l) toggleLamp(l);
     else if (room === 'bedroom' && inRect(lx, ly, TV.hit)) toggleTV();
+    else if (room === 'bedroom' && inRect(lx, ly, WIN.hit)) toggleWindow();
     else if (Date.now() < loveUntil) say(chars.milena, phrase(PH.peek, 'peek'), 1800);
     else wakeUp();
     return;
   }
+  // Никита сказал «щас закрою» — окно закрывается нажатием в любом месте
+  if (room === 'bedroom' && windowOpen && closeAnyTap) { closeWindow(); hop(chars.nikita, 1.4); return; }
   const hit = hitChar(lx, ly);
   if (!hit) {
     const lamp = hitLamp(lx, ly);
     if (lamp) { toggleLamp(lamp); return; }
     if (room === 'bedroom' && inRect(lx, ly, TV.hit)) { toggleTV(); return; }
+    if (room === 'bedroom' && inRect(lx, ly, WIN.hit) && !sceneBusy) { toggleWindow(); return; }
     // тап по компьютеру в гостиной
     if (room === 'living' && lx >= 10 && lx <= 46 && ly >= 78 && ly <= 110) computerScene();
     return;
@@ -832,6 +849,107 @@ async function kissScene(from, to) {
   sceneBusy = false;
 }
 
+// ------------------------------------------------------------------ окно в спальне
+const WIN = { hit: [40, 16, 120, 104] };
+const SILL = { milena: 68, nikita: 92 };
+let windowOpen = false, closeAnyTap = false, coldTimer = null, starAt = 0;
+
+// спина персонажа: туловище цветом его верха + голова со спины
+const topColorCache = {};
+function topColor(who) {
+  const o = save.outfit && save.outfit[who];
+  const key = who + (o ? o.top : '');
+  if (topColorCache[key]) return topColorCache[key];
+  let col = who === 'nikita' ? '#34303b' : '#f6eddc';
+  try {
+    const im = IMG['wear/' + who + '_top_' + o.top];
+    const c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
+    const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+    const d = g.getImageData(who === 'nikita' ? 12 : 13, who === 'nikita' ? 30 : 31, 1, 1).data;
+    if (d[3]) col = `rgb(${d[0]},${d[1]},${d[2]})`;
+  } catch (e) {}
+  return (topColorCache[key] = col);
+}
+function drawBack(who, x, bottom) {
+  const col = topColor(who), w = who === 'nikita' ? 16 : 13;
+  px(x - w / 2 - 1, bottom - 13, w + 2, 13, 'rgba(30,20,20,0.85)');   // контур
+  px(x - w / 2, bottom - 12, w, 12, col);
+  const capOn = who === 'nikita' && save.outfit && save.outfit.nikita.acc.includes('cap');
+  const im = IMG['wear/' + (who === 'nikita' ? (capOn ? 'nikita_back_cap' : 'nikita_back') : 'milena_back')];
+  drawImg(im, x - 17, bottom - 12 - 23);
+}
+
+function drawWindow() {
+  if (!windowOpen) {
+    // стекло: лёгкие блики, чтобы было видно, что окно закрыто
+    for (const [x0, y0] of [[48, 24], [86, 24], [52, 86]]) for (let i = 0; i < 6; i++) px(x0 + i, y0 + 6 - i, 1, 1, 'rgba(255,255,255,0.35)');
+    return;
+  }
+  // левая створка распахнута внутрь комнаты
+  px(33, 19, 11, 63, '#4a4c52');
+  px(35, 21, 7, 59, 'rgba(190,215,240,0.45)');
+  px(36, 23, 1, 10, 'rgba(255,255,255,0.6)');
+}
+
+function drawShootingStar() {
+  if (!starAt) return;
+  const t = (Date.now() - starAt) / 1400;
+  if (t < 0 || t > 1) return;
+  const x = 114 - t * 58, y = 22 + t * 34;
+  for (let i = 8; i >= 1; i--) px(Math.round(x + i * 1.7), Math.round(y - i), 1, 1, `rgba(255,255,255,${(1 - i / 9) * 0.8})`);
+  px(Math.round(x) - 1, Math.round(y), 3, 1, '#ffffff'); px(Math.round(x), Math.round(y) - 1, 1, 3, '#ffffff');
+}
+
+function toggleWindow() {
+  windowOpen ? closeWindow() : openWindow();
+}
+function openWindow() {
+  windowOpen = true; closeAnyTap = false;
+  beep(520, 0.07, 'triangle', 0.04);
+  clearTimeout(coldTimer);
+  if (Math.random() < 0.05 && !sleeping && !sceneBusy) windowSillScene();
+  else coldTimer = setTimeout(coldPhrase, 6000);
+}
+function closeWindow() {
+  windowOpen = false; closeAnyTap = false;
+  clearTimeout(coldTimer);
+  beep(380, 0.07, 'triangle', 0.04);
+}
+async function coldPhrase() {
+  if (!windowOpen) return;
+  if (room !== 'bedroom' || sleeping || sceneBusy) { coldTimer = setTimeout(coldPhrase, 6000); return; }
+  setExpr(chars.milena, 'blink', 1500);
+  say(chars.milena, phrase(PH.windowCold || ['заи закрой окошко!'], 'wcold'), 2600);
+  await sleep(1500);
+  if (!windowOpen) return;
+  say(chars.nikita, phrase(PH.windowClose || ['щас закрою'], 'wclose'), 2200);
+  closeAnyTap = true;               // теперь окно закрывается нажатием в любом месте
+}
+async function windowSillScene() {
+  sceneBusy = true;
+  const m = chars.milena, n = chars.nikita;
+  try {
+    for (const c of [m, n]) { c.target = null; c.dragging = false; c.sitting = 'sill'; if (c.bubbleEl) { c.bubbleEl.remove(); c.bubbleEl = null; } }
+    const end = Date.now() + 8000;
+    starAt = Date.now() + 1800;
+    while (Date.now() < end && room === 'bedroom' && !sleeping) {
+      burst(rnd(62, 98), rnd(70, 96), 'heart', 1, pick(['#ff5c86', '#e8486b', '#ff9db2']));
+      await sleep(260);
+    }
+    m.sitting = n.sitting = false;
+    if (room !== 'bedroom') return;
+    m.x = 36; n.x = 68; m.y = n.y = FEET;
+    hop(m); hop(n); setExpr(m, 'happy', 2500); setExpr(n, 'happy', 2500);
+    say(m, phrase(PH.windowLoveM || ['я люблю тебя, зая 💛'], 'wlm'), 3000);
+    await sleep(1600);
+    say(n, phrase(PH.windowLoveN || ['и я тебя люблю, зяинька 💛'], 'wln'), 3000);
+    burst((m.x + n.x) / 2, FEET - 52, 'heart', 8);
+  } finally {
+    sceneBusy = false; m.sitting = n.sitting = false;
+    if (windowOpen) coldTimer = setTimeout(coldPhrase, 6000);
+  }
+}
+
 // ------------------------------------------------------------------ игровой уголок
 const CHAIR = { x: 27, headY: 120 };
 const PC_FANS = [[49, 129], [49, 140]];
@@ -853,7 +971,7 @@ async function gamingScene() {
   const n = chars.nikita, m = chars.milena;
   await walkTo(n, CHAIR.x + 6);
   if (room !== 'living' || sleeping) return;
-  n.sitting = true; n.target = null;
+  n.sitting = 'pc'; n.target = null;
   if (n.bubbleEl) { n.bubbleEl.remove(); n.bubbleEl = null; }
   const end = Date.now() + 10000;
   while (Date.now() < end && room === 'living' && !sleeping) {
@@ -1151,7 +1269,7 @@ function goSleep() {
   }
 }
 function wakeUp() {
-  sleeping = false; loveUntil = 0; chars.nikita.sitting = false;
+  sleeping = false; loveUntil = 0; chars.nikita.sitting = chars.milena.sitting = false;
   chars.milena.x = 36; chars.nikita.x = 68;
   chars.milena.y = chars.nikita.y = FEET;
   hop(chars.milena); hop(chars.nikita);
@@ -1160,7 +1278,7 @@ function wakeUp() {
 
 function switchRoom(r) {
   room = r;
-  chars.nikita.sitting = false;
+  chars.nikita.sitting = chars.milena.sitting = false;
   if (r !== 'bedroom') stopMusic();
   document.querySelectorAll('#nav [data-room]').forEach((b) => b.classList.toggle('on', b.dataset.room === r));
   if (r !== 'bedroom' && sleeping) wakeUp();

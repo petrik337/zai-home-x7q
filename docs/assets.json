@@ -1,5 +1,5 @@
 {
- "version": "1.6.0",
+ "version": "1.7.0",
  "files": [
   "./",
   "./assets/bed_blanket.png",
@@ -36,6 +36,7 @@
   "./assets/wear/milena_acc_bag.png",
   "./assets/wear/milena_acc_glasses.png",
   "./assets/wear/milena_acc_necklace.png",
+  "./assets/wear/milena_back.png",
   "./assets/wear/milena_body.png",
   "./assets/wear/milena_bottom_flare_black.png",
   "./assets/wear/milena_bottom_jeans_black.png",
