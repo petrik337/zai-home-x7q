@@ -2,7 +2,7 @@
    Весь код игры в одном файле, разбит на разделы с комментариями.
    ВАЖНО: при каждом обновлении увеличь VERSION (и в tools/make-assets.mjs оно подхватится само). */
 'use strict';
-const VERSION = '1.8.0';
+const VERSION = '1.9.0';
 
 // ------------------------------------------------------------------ утилиты
 const $ = (s) => document.querySelector(s);
@@ -173,6 +173,7 @@ async function loadWardrobe() {
   return names;
 }
 const composed = new Map();
+const PAD = () => (WARDROBE && WARDROBE.pad) || 0;   // пустые ряды над головой (для шапок)
 function composeChar(who, expr) {
   const o = save.outfit && save.outfit[who];
   if (!WARDROBE || !o) return IMG[who + (expr === 'open' ? '' : '_' + expr)];
@@ -188,6 +189,12 @@ function composeChar(who, expr) {
   const layers = [`${who}_body`, `${who}_bottom_${o.bottom}`, `${who}_shoes_${o.shoes}`, `${who}_top_${o.top}`,
     `${who}_head_${expr}`, ...o.acc.map((a) => `${who}_acc_${a}`)];
   for (const l of layers) { const im = IMG['wear/' + l]; if (im && im.width) g.drawImage(im, 0, 0); }
+  try {
+    const d = g.getImageData(0, 0, cvs.width, cvs.height).data;
+    let top = 0;
+    outer: for (let y = 0; y < cvs.height; y++) for (let x = 0; x < cvs.width; x++) if (d[(y * cvs.width + x) * 4 + 3]) { top = y; break outer; }
+    cvs.topRow = top;
+  } catch (e) { cvs.topRow = 0; }
   composed.set(key, cvs);
   return cvs;
 }
@@ -568,8 +575,9 @@ function render() {
     } else if (sleeping) {
       // головы на подушках, глазки закрыты
       const m = composeChar('milena', 'blink'), n = composeChar('nikita', 'blink');
-      if (m.width) ctx.drawImage(m, 0, 0, 34, 30, offX + 70 * scale, offY + 128 * scale, 34 * scale, 30 * scale);
-      if (n.width) ctx.drawImage(n, 0, 0, 34, 30, offX + 104 * scale, offY + 126 * scale, 34 * scale, 30 * scale);
+      const P = PAD();
+      if (m.width) ctx.drawImage(m, 0, P, 34, 30, offX + 70 * scale, offY + 128 * scale, 34 * scale, 30 * scale);
+      if (n.width) ctx.drawImage(n, 0, P, 34, 30, offX + 104 * scale, offY + 126 * scale, 34 * scale, 30 * scale);
       drawImg(IMG.bed_blanket, 0, 0);
     } else drawImg(IMG.bed_blanket, 0, 0);
     if (chars.milena.sitting === 'sill') { drawBack('milena', SILL.milena, 106); drawBack('nikita', SILL.nikita, 106); }
@@ -644,7 +652,7 @@ function render() {
   for (const c of order) {
     if (!c.bubbleEl) continue;
     if (Date.now() > c.bubbleUntil) { c.bubbleEl.remove(); c.bubbleEl = null; continue; }
-    let [bx, by] = sleeping ? toCss(c === chars.milena ? 87 : 121, 124) : c.sitting === 'pc' ? toCss(CHAIR.x, CHAIR.headY - 28) : c.sitting === 'sill' ? toCss(SILL[c.name], 66) : toCss(c.x, c.y - 50 + c.jump);
+    let [bx, by] = sleeping ? toCss(c === chars.milena ? 87 : 121, 124) : c.sitting === 'pc' ? toCss(CHAIR.x, CHAIR.headY - 28) : c.sitting === 'sill' ? toCss(SILL[c.name], 66) : toCss(c.x, bubbleTop(c) + c.jump);
     const w = c.bubbleEl.offsetWidth, h = c.bubbleEl.offsetHeight, half = w / 2;
     bx = Math.max(half + 6, Math.min(stageW - half - 6, bx));
     // если облачко налезает на соседнее — сдвигаем вправо, а если не влезает — поднимаем выше
@@ -708,14 +716,20 @@ function update() {
 function loop() { update(); render(); requestAnimationFrame(loop); }
 
 // ------------------------------------------------------------------ тапы
+function bubbleTop(c) {
+  const im = charImage(c);
+  const top = im && im.topRow !== undefined ? c.y - im.height + im.topRow : c.y - 48;
+  return Math.min(c.y - 50, top - 2);
+}
 function hitChar(lx, ly) {
   const list = [chars.nikita, chars.milena].sort((a, b) => b.y - a.y);
   for (const c of list) {
     if (c.sitting) continue;
     const im = charImage(c);
     const top = c.y - im.height;
+    const head = top + PAD();
     if (lx >= c.x - 14 && lx <= c.x + 14 && ly >= top && ly <= c.y) {
-      return { c, zone: ly < top + 28 ? 'head' : 'body' };
+      return { c, zone: ly < head + 28 ? 'head' : 'body' };
     }
   }
   return null;

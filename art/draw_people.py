@@ -31,17 +31,27 @@ def shade(h, f):
     return "#%02x%02x%02x" % (min(255, int(r + (255 - r) * (f - 1))), min(255, int(g + (255 - g) * (f - 1))), min(255, int(b + (255 - b) * (f - 1))))
 
 
+PAD = 9   # пустые ряды над головой — для шапок, ушек и нимба
+
+
 class Sp:
-    def __init__(self, w=W, h=H):
-        self.w, self.h = w, h
-        self.px = [[None] * w for _ in range(h)]
+    """Холст: логические ряды от -P до h-1 (отрицательные — над макушкой)."""
+    def __init__(self, w=W, h=H, P=PAD):
+        self.w, self.h, self.P = w, h, P
+        self.px = [[None] * w for _ in range(h + P)]
+
+    def row(self, y):
+        return self.px[y + self.P]
+
+    def setrow(self, y, r):
+        self.px[y + self.P] = r
 
     def set(self, x, y, c):
-        if 0 <= x < self.w and 0 <= y < self.h:
-            self.px[y][x] = PAL.get(c, c) if c else None
+        if 0 <= x < self.w and -self.P <= y < self.h:
+            self.px[y + self.P][x] = PAL.get(c, c) if c else None
 
     def get(self, x, y):
-        return self.px[y][x] if 0 <= x < self.w and 0 <= y < self.h else None
+        return self.px[y + self.P][x] if 0 <= x < self.w and -self.P <= y < self.h else None
 
     def rect(self, x0, y0, x1, y1, c):
         for y in range(y0, y1 + 1):
@@ -53,7 +63,7 @@ class Sp:
             self.set(x, y, c)
 
     def ellipse(self, cx, cy, rx, ry, c, cond=None):
-        for y in range(self.h):
+        for y in range(-self.P, self.h):
             for x in range(self.w):
                 if ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1 and (cond is None or cond(x, y)):
                     self.set(x, y, c)
@@ -61,45 +71,47 @@ class Sp:
 
 # ---------------- преобразования (шея, рост) — одинаковые для всех слоёв ----------------
 def with_neck(sp, split, x0, x1, n, fill):
-    out = Sp(sp.w, sp.h + n)
-    for y in range(split):
-        out.px[y] = list(sp.px[y])
+    out = Sp(sp.w, sp.h + n, sp.P)
+    for y in range(-sp.P, split):
+        out.setrow(y, list(sp.row(y)))
     for i in range(n):
-        row = [None] * sp.w
+        r = [None] * sp.w
         if fill:
             for x in range(x0, x1 + 1):
-                row[x] = PAL["s"]
-        out.px[split + i] = row
+                r[x] = PAL["s"]
+        out.setrow(split + i, r)
     for y in range(split, sp.h):
-        out.px[y + n] = list(sp.px[y])
+        out.setrow(y + n, list(sp.row(y)))
     return out
 
 
 def finalize(who, sp, body=False):
     if who == "nikita":
         return with_neck(sp, 22, 14, 19, 2, body)
-    sh = Sp()
-    for y in range(H):
-        src = y if y >= 39 else (y - 3 if y >= 3 else None)
-        if src is not None:
-            sh.px[y] = list(sp.px[src])
+    sh = Sp(W, H, sp.P)
+    for y in range(-sp.P, H):
+        src = y if y >= 39 else y - 3          # Милена ниже: верх сдвигается на 3 ряда вниз
+        if src >= -sp.P:
+            sh.setrow(y, list(sp.row(src)))
     return with_neck(sh, 25, 15, 18, 1, body)
 
 
 def to_image(sp, outline=True):
-    img = Image.new("RGBA", (sp.w, sp.h), (0, 0, 0, 0))
-    for y in range(sp.h):
+    rows = len(sp.px)
+    img = Image.new("RGBA", (sp.w, rows), (0, 0, 0, 0))
+    for y in range(rows):
         for x in range(sp.w):
             if sp.px[y][x]:
                 img.putpixel((x, y), rgb(sp.px[y][x]) + (255,))
     if outline:
         add = []
-        for y in range(sp.h):
+        getp = lambda x, y: sp.px[y][x] if 0 <= x < sp.w and 0 <= y < rows else None
+        for y in range(rows):
             for x in range(sp.w):
                 if sp.px[y][x]:
                     continue
                 for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-                    n = sp.get(x + dx, y + dy)
+                    n = getp(x + dx, y + dy)
                     if n:
                         r, g, b = rgb(n)
                         add.append((x, y, (min(255, int(r * .42) + 18), int(g * .42) + 6, int(b * .42), 255)))
@@ -205,6 +217,27 @@ def n_tee(base, pattern=None, long=False):
             for y in range(24, 32, 2):
                 for x in range(10 + (y // 2) % 2, 24, 3):
                     sp.set(x, y, "#ffffff")
+        if pattern == "heart":
+            sp.pts("#e8486b", (14, 26), (15, 26), (18, 26), (19, 26), (13, 27), (14, 27), (15, 27), (16, 27), (17, 27),
+                   (18, 27), (19, 27), (20, 27), (14, 28), (15, 28), (16, 28), (17, 28), (18, 28), (19, 28),
+                   (15, 29), (16, 29), (17, 29), (18, 29), (16, 30), (17, 30))
+        if pattern == "flowers":
+            for (x, y, c) in [(11, 24, "#ff9db2"), (15, 26, "#f5cf3a"), (20, 25, "#ff9db2"), (12, 29, "#f5cf3a"),
+                              (18, 29, "#ffffff"), (22, 28, "#f5cf3a"), (7, 25, "#ff9db2"), (26, 26, "#ffffff"), (16, 31, "#ff9db2")]:
+                sp.pts(c, (x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1))
+                sp.set(x, y, "#ffffff" if c != "#ffffff" else "#ff9db2")
+        if pattern == "hood":
+            sp.pts("#f2f2ee", (15, 24), (15, 25), (15, 26), (18, 24), (18, 25), (18, 26))
+            sp.rect(12, 29, 21, 31, shade(base, .85))
+        if pattern == "tux":
+            sp.rect(14, 22, 19, 32, "#f6f4ee")
+            sp.pts(shade(base, 1.4), (13, 23), (13, 24), (14, 25), (20, 23), (20, 24), (19, 25))
+            sp.pts("#c8283a", (15, 23), (16, 24), (17, 24), (18, 23), (15, 24), (18, 24))   # бабочка
+            sp.pts("#26232b", (16, 27), (16, 29), (16, 31))
+        if pattern == "dino":
+            sp.rect(13, 25, 20, 32, "#f1e08a")                                             # жёлтое пузико
+            for y in range(26, 32, 2):
+                sp.rect(13, y, 20, y, "#e2cd6a")
         n_neck_hole(sp)
     return draw
 
@@ -289,6 +322,144 @@ def n_cap(sp):
     sp.pts("#ffffff", (16, 3), (17, 3), (15, 4), (18, 4), (15, 5), (18, 5), (16, 6), (17, 6))  # белый значок (симметричный, не зеркалится)
 
 
+def n_shorts(base, hearts=False):
+    def draw(sp):
+        sp.rect(10, 32, 23, 36, base)
+        sp.rect(9, 35, 15, 37, base); sp.rect(18, 35, 24, 37, base)
+        sp.rect(16, 35, 17, 37, None)
+        sp.rect(9, 37, 15, 37, shade(base, .8)); sp.rect(18, 37, 24, 37, shade(base, .8))
+        if hearts:
+            for (x, y) in [(11, 33), (20, 33), (14, 35), (22, 35), (10, 36)]:
+                sp.set(x, y, "#e8486b")
+    return draw
+
+
+def n_plaid(base, line):
+    def draw(sp):
+        n_pants(base)(sp)
+        for y in range(33, 42, 3):
+            for x in range(9, 25):
+                if sp.get(x, y):
+                    sp.set(x, y, line)
+        for x in range(11, 25, 3):
+            for y in range(32, 42):
+                if sp.get(x, y):
+                    sp.set(x, y, line)
+    return draw
+
+
+def n_crocs(base):
+    def draw(sp):
+        sp.rect(9, 42, 15, 44, base); sp.rect(18, 42, 24, 44, base)
+        sp.rect(9, 44, 15, 44, shade(base, .7)); sp.rect(18, 44, 24, 44, shade(base, .7))
+        for x in (10, 12, 14, 19, 21, 23):
+            sp.set(x, 42, shade(base, .6))
+    return draw
+
+
+def n_bunny_slippers(sp):
+    sp.rect(9, 42, 15, 44, "#f7f7f4"); sp.rect(18, 42, 24, 44, "#f7f7f4")
+    sp.pts("#f7f7f4", (10, 41), (10, 40), (13, 41), (13, 40), (19, 41), (19, 40), (22, 41), (22, 40))
+    sp.pts("#f3b6c6", (10, 41), (13, 41), (19, 41), (22, 41))
+    sp.pts("#3b241a", (11, 43), (14, 43), (20, 43), (23, 43))
+
+
+# --- головные уборы и смешные штуки (общие координаты головы: макушка около ряда 0)
+def santa_hat(top=0):
+    def draw(sp):
+        for i, y in enumerate(range(top - 8, top + 2)):
+            sp.rect(17 - i, y, 19 + i // 2 + (2 if i > 3 else 0), y, "#d0303f")
+        sp.rect(5, top + 1, 28, top + 3, "#f7f7f4")
+        sp.rect(19, top - 9, 21, top - 7, "#f7f7f4")
+        sp.pts("#a82230", (14, top - 2), (16, top - 4), (20, top - 1))
+    return draw
+
+
+def crown(top=0, small=False):
+    def draw(sp):
+        y0 = top - (3 if small else 5)
+        x0, x1 = (12, 21) if small else (10, 23)
+        sp.rect(x0, top - 1, x1, top + 1, "#f0c75e")
+        for x in range(x0, x1 + 1, 3 if small else 3):
+            sp.rect(x, y0, x, top - 1, "#f0c75e")
+        sp.pts("#b98f30", *[(x, top + 1) for x in range(x0, x1 + 1)])
+        sp.pts("#e8486b", ((x0 + x1) // 2, top))
+        sp.pts("#5b8fe0", (x0 + 2, top), (x1 - 2, top))
+    return draw
+
+
+def bunny_ears(top=0, color="#f7f7f4", inner="#f3b6c6"):
+    def draw(sp):
+        for x0 in (9, 20):
+            sp.rect(x0, top - 8, x0 + 3, top + 1, color)
+            sp.rect(x0 + 1, top - 7, x0 + 2, top, inner)
+            sp.pts(None, (x0, top - 8), (x0 + 3, top - 8))
+    return draw
+
+
+def halo(top=0):
+    def draw(sp):
+        for x in range(10, 24):
+            sp.set(x, top - 6, "#ffe680"); sp.set(x, top - 3, "#ffe680")
+        for y in (top - 5, top - 4):
+            sp.set(9, y, "#ffe680"); sp.set(24, y, "#ffe680")
+    return draw
+
+
+def cat_ears(top=0):
+    def draw(sp):
+        sp.rect(6, top + 2, 27, top + 2, "#1b1b20")
+        for x0 in (7, 21):
+            for i in range(5):
+                sp.rect(x0 + i // 2, top + 1 - i, x0 + 5 - i // 2, top + 1 - i, "#1b1b20")
+            sp.pts("#f3b6c6", (x0 + 2, top), (x0 + 3, top), (x0 + 2, top - 1))
+    return draw
+
+
+def n_sunglasses(sp):
+    sp.rect(10, 13, 15, 16, "#121216"); sp.rect(18, 13, 23, 16, "#121216")
+    sp.rect(15, 14, 18, 14, "#121216")
+    sp.pts("#6b6b78", (11, 14), (19, 14))
+
+
+def n_mustache(sp):
+    sp.pts("#3a2418", (13, 18), (14, 18), (15, 18), (18, 18), (19, 18), (20, 18), (16, 18), (17, 18),
+           (12, 19), (21, 19))
+
+
+def clown_nose(y):
+    def draw(sp):
+        sp.rect(16, y, 17, y + 1, "#e8303f"); sp.set(16, y, "#ff8a95")
+    return draw
+
+
+def n_headphones(sp):
+    for x in range(6, 28):
+        sp.set(x, 0 if 9 <= x <= 24 else (1 if 7 <= x <= 26 else 2), "#1b1b20")
+    for x0 in (2, 28):
+        sp.rect(x0, 11, x0 + 3, 17, "#1b1b20")
+        sp.rect(x0, 13, x0 + 3, 15, "#9dff3a")
+    sp.rect(5, 2, 5, 10, "#1b1b20"); sp.rect(28, 2, 28, 10, "#1b1b20")
+
+
+def n_beanie(sp):
+    sp.ellipse(16.5, 4.5, 11.5, 6.5, "#3d5a80", cond=lambda x, y: y <= 6)
+    sp.rect(5, 4, 28, 7, "#2f4766")
+    for x in range(6, 28, 2):
+        sp.set(x, 5, "#4b6d96")
+    sp.ellipse(16.5, -3, 2.5, 2.2, "#f2f2ee")
+
+
+def dino_hood(top=0, color="#5fb36a"):
+    def draw(sp):
+        sp.ellipse(16.5, top + 8, 13.0, 10.5, color, cond=lambda x, y: y <= top + 6 or x <= 4 or x >= 29)
+        for x in (11, 15, 19, 23):
+            sp.pts("#f1e08a", (x, top - 3), (x - 1, top - 2), (x, top - 2), (x + 1, top - 2))
+        sp.pts("#ffffff", (9, top + 4), (12, top + 4), (21, top + 4), (24, top + 4))   # зубки
+        sp.pts("#1b1b20", (10, top), (23, top))                                     # глазки
+    return draw
+
+
 NIKITA = {
     "top": [
         ("tee_black", "Чёрная футболка", n_tee("#34303b")),
@@ -301,6 +472,11 @@ NIKITA = {
         ("shirt_black", "Чёрная рубашка", n_shirt_black),
         ("sweater_ny", "Новогодний свитер", n_tee("#b8283a", "snow", long=True)),
         ("pajama_top", "Пижама", n_tee("#8fb7e6", "dots", long=True)),
+        ("tee_heart", "Футболка с сердцем", n_tee("#f4f2ee", "heart")),
+        ("hoodie_gray", "Серое худи", n_tee("#9a9ca3", "hood", long=True)),
+        ("hawaii", "Гавайская рубашка", n_tee("#2fa4a0", "flowers")),
+        ("tux", "Смокинг с бабочкой", n_tee("#1b1a20", "tux", long=True)),
+        ("dino", "Костюм динозавра", n_tee("#5fb36a", "dino", long=True)),
     ],
     "bottom": [
         ("jeans_light", "Рваные джинсы", n_pants("#9cbad6", rips=True)),
@@ -308,16 +484,34 @@ NIKITA = {
         ("pants_black", "Чёрные брюки", n_pants("#26232b")),
         ("sweat_gray", "Серые треники", n_pants("#8d8f96", string="#ffffff")),
         ("pajama_pants", "Пижамные штаны", n_pants("#8fb7e6", dots="#ffffff")),
+        ("shorts_beige", "Шорты", n_shorts("#c9b48a")),
+        ("shorts_hearts", "Шорты с сердечками", n_shorts("#f3b6c6", hearts=True)),
+        ("cargo", "Карго", n_pants("#7d7a55", string="#5e5b3f")),
+        ("plaid", "Клетчатые штаны", n_plaid("#b8283a", "#6b1420")),
+        ("dino_legs", "Лапки динозавра", n_pants("#5fb36a")),
     ],
     "shoes": [
         ("boots_tan", "Тимбы", n_shoes("#d19a58")),
         ("sneakers_gray", "Серые кроссы", n_shoes("#6c6e74", "#f2f2ee")),
         ("sneakers_black", "Чёрные кроссы", n_shoes("#26242a", "#f2f2ee")),
         ("slippers", "Тапочки", n_slippers),
+        ("crocs", "Кроксы", n_crocs("#5fb36a")),
+        ("sneakers_red", "Красные кроссы", n_shoes("#c8283a", "#f2f2ee")),
+        ("bunny_slippers", "Тапки-зайчики", n_bunny_slippers),
     ],
     "acc": [
         ("chain", "Цепочка с крестиком", n_chain),
-        ("cap", "Кепка Sox", n_cap),
+        ("cap", "Кепка", n_cap),
+        ("headphones", "Наушники", n_headphones),
+        ("beanie", "Шапка с помпоном", n_beanie),
+        ("santa", "Колпак Санты", santa_hat(0)),
+        ("crown", "Корона", crown(0)),
+        ("bunny", "Ушки зайки", bunny_ears(0)),
+        ("halo", "Нимб", halo(0)),
+        ("dino_hood", "Капюшон динозавра", dino_hood(0)),
+        ("sunglasses", "Тёмные очки", n_sunglasses),
+        ("mustache", "Усы", n_mustache),
+        ("clown", "Клоунский нос", clown_nose(16)),
     ],
 }
 NIKITA_DEFAULT = {"top": "tee_black", "bottom": "jeans_light", "shoes": "boots_tan", "acc": ["chain"]}
@@ -427,6 +621,24 @@ def m_long(base, pattern=None, collar=None, logo=None, hem=33):
         if pattern == "zip":
             sp.rect(16, 26, 17, hem, "#b8b8bc")
             sp.pts("#b8b8bc", (12, 29), (13, 29), (20, 29), (21, 29))
+        if pattern == "strings":
+            sp.pts("#ffffff", (15, 26), (15, 27), (15, 28), (18, 26), (18, 27), (18, 28))
+            sp.rect(12, 30, 21, 32, shade(base, .88))
+        if pattern == "cat":
+            sp.pts("#3a3a42", (13, 27), (14, 26), (15, 27), (18, 27), (19, 26), (20, 27))      # ушки
+            sp.rect(13, 28, 20, 31, "#3a3a42")
+            sp.pts("#f5cf3a", (14, 29), (19, 29)); sp.pts("#f3b6c6", (16, 30), (17, 30))
+        if pattern == "denim":
+            sp.rect(14, 24, 19, hem, "#f7f2ea")
+            sp.pts(shade(base, .7), (13, 24), (13, 25), (20, 24), (20, 25), (12, 28), (21, 28))
+            sp.pts("#d9d9d4", (13, 27), (20, 27))
+        if pattern == "bow":
+            sp.pts("#f08aa8", (14, 25), (15, 26), (16, 25), (17, 25), (18, 26), (19, 25), (16, 26), (17, 26))
+            sp.rect(8, 24, 10, 26, light); sp.rect(23, 24, 25, 26, light)          # фонарики
+        if pattern == "dino":
+            sp.rect(13, 26, 20, hem, "#f1e08a")
+            for y in range(27, hem, 2):
+                sp.rect(13, y, 20, y, "#e2cd6a")
         m_neck_hole(sp, deep=False)
         if collar:
             sp.pts(collar, (13, 24), (14, 24), (19, 24), (20, 24), (14, 25), (19, 25))
@@ -545,6 +757,80 @@ def m_glasses(sp):
     sp.rect(15, 14, 18, 14, "#1b1b20")
 
 
+def m_dress(sp):
+    base = "#1d1b22"
+    m_long(base)(sp)
+    sp.rect(10, 33, 23, 35, base)
+    sp.rect(9, 35, 24, 35, shade(base, 1.4))
+    sp.rect(14, 24, 19, 25, None); sp.rect(15, 26, 18, 26, None)
+
+
+def m_shorts(base):
+    def draw(sp):
+        sp.rect(11, 34, 22, 35, base)
+        sp.rect(16, 35, 17, 35, None)
+        sp.pts(shade(base, 1.35), (12, 35), (21, 35))
+    return draw
+
+
+def m_tartan(sp):
+    m_skirt("#b8283a")(sp)
+    for x in range(11, 24, 3):
+        for y in range(34, 38):
+            if sp.get(x, y):
+                sp.set(x, y, "#5a1420")
+
+
+def m_uggs(sp):
+    sp.rect(10, 40, 15, 44, "#c9a77c"); sp.rect(18, 40, 23, 44, "#c9a77c")
+    sp.rect(10, 40, 15, 40, "#f1e4cc"); sp.rect(18, 40, 23, 40, "#f1e4cc")
+
+
+def m_heels(sp):
+    sp.rect(11, 43, 15, 43, "#c8283a"); sp.rect(18, 43, 22, 43, "#c8283a")
+    sp.pts("#c8283a", (11, 44), (22, 44))
+    sp.pts("#8a1420", (15, 44), (18, 44))
+
+
+def m_bunny_slippers(sp):
+    sp.rect(10, 43, 15, 44, "#f3b6c6"); sp.rect(18, 43, 23, 44, "#f3b6c6")
+    sp.pts("#f3b6c6", (11, 42), (11, 41), (14, 42), (14, 41), (19, 42), (19, 41), (22, 42), (22, 41))
+    sp.pts("#3b241a", (12, 43), (13, 43), (20, 43), (21, 43))
+
+
+def m_bow(sp):
+    R, r = "#d0303f", "#a82230"
+    sp.rect(19, -1, 21, 3, R); sp.rect(25, -1, 27, 3, R)
+    sp.rect(18, 0, 18, 2, R); sp.rect(28, 0, 28, 2, R)
+    sp.rect(22, 0, 24, 2, r)
+    sp.pts(r, (20, 4), (26, 4))
+
+
+def m_flower_crown(sp):
+    for x in range(6, 28):
+        sp.set(x, 3 if 9 <= x <= 24 else 4, "#4c9a4a")
+    for (x, c) in [(7, "#ff9db2"), (11, "#f5cf3a"), (15, "#ffffff"), (19, "#ff9db2"), (23, "#f5cf3a"), (26, "#ffffff")]:
+        y = 2 if 9 <= x <= 24 else 3
+        sp.pts(c, (x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)); sp.set(x, y, "#e8486b" if c == "#ffffff" else "#ffffff")
+
+
+def m_heart_glasses(sp):
+    for x0 in (10, 19):
+        sp.pts("#e8486b", (x0, 13), (x0 + 1, 13), (x0 + 3, 13), (x0 + 4, 13), *[(x0 + i, 14) for i in range(5)],
+               *[(x0 + i, 15) for i in range(1, 4)], (x0 + 2, 16))
+    sp.rect(15, 14, 18, 14, "#e8486b")
+
+
+def m_scarf(sp):
+    sp.rect(12, 22, 21, 24, "#d0303f")
+    sp.rect(18, 25, 20, 31, "#d0303f")
+    for y in range(22, 32, 2):
+        for x in range(12, 22):
+            if sp.get(x, y) == "#d0303f":
+                sp.set(x, y, "#e85563")
+    sp.pts("#f7f7f4", (18, 31), (20, 31))
+
+
 MILENA = {
     "top": [
         ("cardigan", "Ажурный кардиган", m_cardigan),
@@ -555,6 +841,12 @@ MILENA = {
         ("white_tee", "Белая кофточка", m_long("#f7f2ea", collar="#e3d9c8")),
         ("sweater_ny", "Новогодний свитер", m_long("#b8283a", "snow")),
         ("pajama_top", "Пижама", m_long("#f3b6c6", "hearts")),
+        ("hoodie_pink", "Розовое худи", m_long("#f08aa8", "strings")),
+        ("denim_jacket", "Джинсовка", m_long("#6f93c4", "denim")),
+        ("cat_sweater", "Свитер с котиком", m_long("#b9b8c2", "cat")),
+        ("blouse_bow", "Блузка с бантиком", m_long("#fbf6f0", "bow")),
+        ("dress_black", "Чёрное платье", m_dress),
+        ("dino", "Костюм динозаврика", m_long("#f08aa8", "dino")),
     ],
     "bottom": [
         ("flare_black", "Чёрный клёш", m_flare("#34303b")),
@@ -562,16 +854,37 @@ MILENA = {
         ("jeans_blue", "Голубые джинсы", m_straight("#7898bb", rips=True)),
         ("skirt_black", "Чёрная юбка", m_skirt("#26232b")),
         ("pajama_pants", "Пижамные штаны", m_pajama_pants),
+        ("skirt_pink", "Розовая юбка", m_skirt("#f08aa8")),
+        ("skirt_white", "Теннисная юбка", m_skirt("#f7f5ee")),
+        ("skirt_tartan", "Юбка в клетку", m_tartan),
+        ("shorts_denim", "Джинсовые шорты", m_shorts("#7898bb")),
+        ("leggings", "Серые лосины", m_straight("#8d8f96")),
+        ("dino_legs", "Лапки динозаврика", m_straight("#f08aa8")),
     ],
     "shoes": [
         ("boots_black", "Чёрные ботинки", m_boots("#24212a")),
         ("sneakers_white", "Белые кроссы", m_sneakers),
         ("slippers", "Тапочки", m_slippers),
+        ("uggs", "Угги", m_uggs),
+        ("heels", "Красные туфельки", m_heels),
+        ("crocs", "Розовые кроксы", n_crocs("#f08aa8")),
+        ("bunny_slippers", "Тапки-зайчики", m_bunny_slippers),
     ],
     "acc": [
         ("necklace", "Цепочка с клевером", m_necklace),
         ("bag", "Сумочка", m_bag),
         ("glasses", "Очки", m_glasses),
+        ("bow", "Бантик", m_bow),
+        ("cat_ears", "Кошачьи ушки", cat_ears(1)),
+        ("flower_crown", "Венок", m_flower_crown),
+        ("santa", "Колпак Санты", santa_hat(1)),
+        ("tiara", "Корона", crown(1, small=True)),
+        ("bunny", "Ушки зайки", bunny_ears(1, "#f3b6c6", "#ffffff")),
+        ("halo", "Нимб", halo(1)),
+        ("dino_hood", "Капюшон динозаврика", dino_hood(1, "#f08aa8")),
+        ("heart_glasses", "Очки-сердечки", m_heart_glasses),
+        ("scarf", "Шарфик", m_scarf),
+        ("clown", "Клоунский нос", clown_nose(16)),
     ],
 }
 MILENA_DEFAULT = {"top": "cardigan", "bottom": "flare_black", "shoes": "boots_black", "acc": ["necklace"]}
@@ -617,10 +930,10 @@ def build():
         for e in exprs:
             sp = Sp(); head(sp, e); save(to_image(finalize(who, sp)), f"{who}_head_{e}")
         if who == "milena":
-            sp = Sp(34, 26); m_back_head(sp); save(to_image(sp), "milena_back")
+            sp = Sp(34, 26, 0); m_back_head(sp); save(to_image(sp), "milena_back")
         if who == "nikita":
             for cap in (False, True):
-                sp = Sp(34, 26); n_back_head(sp, cap)
+                sp = Sp(34, 26, 0); n_back_head(sp, cap)
                 save(to_image(sp), "nikita_back" + ("_cap" if cap else ""))
         data[who] = {"default": default, "slots": {}}
         for slot, lst in items.items():
@@ -629,6 +942,7 @@ def build():
                 sp = Sp(); fn(sp)
                 save(to_image(finalize(who, sp)), f"{who}_{slot}_{iid}", thumb=True)
                 data[who]["slots"][slot].append({"id": iid, "name": name})
+    data["pad"] = PAD
     with open(os.path.join(OUT, "wardrobe.json"), "w") as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
     return data
@@ -647,16 +961,16 @@ def compose(who, outfit, expr="open"):
 if __name__ == "__main__":
     d = build()
     # лист для проверки: все верха и низы
-    sheet = Image.new("RGBA", (40 * 11, 52 * 4), (239, 227, 208, 255))
+    sheet = Image.new("RGBA", (40 * 16, 62 * 4), (239, 227, 208, 255))
     for row, who in enumerate(("nikita", "milena")):
         dflt = d[who]["default"]
         for i, it in enumerate(d[who]["slots"]["top"]):
             o = dict(dflt, top=it["id"])
-            sheet.alpha_composite(compose(who, o), (i * 40 + 2, row * 104 + 2))
+            sheet.alpha_composite(compose(who, o), (i * 40 + 2, row * 124 + 2))
         for i, it in enumerate(d[who]["slots"]["bottom"]):
             sh = d[who]["slots"]["shoes"][i % len(d[who]["slots"]["shoes"])]["id"]
             acc = [a["id"] for a in d[who]["slots"]["acc"]] if i == 1 else []
             o = dict(dflt, bottom=it["id"], shoes=sh, acc=acc)
-            sheet.alpha_composite(compose(who, o, "happy"), (i * 40 + 2, row * 104 + 54))
+            sheet.alpha_composite(compose(who, o, "happy"), (i * 40 + 2, row * 124 + 62))
     sheet.resize((sheet.width * 3, sheet.height * 3), Image.NEAREST).save(os.path.join(HERE, "out", "wardrobe_check.png"))
     print("ok")

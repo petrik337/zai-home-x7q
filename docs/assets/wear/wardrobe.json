@@ -49,6 +49,26 @@
     {
      "id": "pajama_top",
      "name": "Пижама"
+    },
+    {
+     "id": "tee_heart",
+     "name": "Футболка с сердцем"
+    },
+    {
+     "id": "hoodie_gray",
+     "name": "Серое худи"
+    },
+    {
+     "id": "hawaii",
+     "name": "Гавайская рубашка"
+    },
+    {
+     "id": "tux",
+     "name": "Смокинг с бабочкой"
+    },
+    {
+     "id": "dino",
+     "name": "Костюм динозавра"
     }
    ],
    "bottom": [
@@ -71,6 +91,26 @@
     {
      "id": "pajama_pants",
      "name": "Пижамные штаны"
+    },
+    {
+     "id": "shorts_beige",
+     "name": "Шорты"
+    },
+    {
+     "id": "shorts_hearts",
+     "name": "Шорты с сердечками"
+    },
+    {
+     "id": "cargo",
+     "name": "Карго"
+    },
+    {
+     "id": "plaid",
+     "name": "Клетчатые штаны"
+    },
+    {
+     "id": "dino_legs",
+     "name": "Лапки динозавра"
     }
    ],
    "shoes": [
@@ -89,6 +129,18 @@
     {
      "id": "slippers",
      "name": "Тапочки"
+    },
+    {
+     "id": "crocs",
+     "name": "Кроксы"
+    },
+    {
+     "id": "sneakers_red",
+     "name": "Красные кроссы"
+    },
+    {
+     "id": "bunny_slippers",
+     "name": "Тапки-зайчики"
     }
    ],
    "acc": [
@@ -98,7 +150,47 @@
     },
     {
      "id": "cap",
-     "name": "Кепка Sox"
+     "name": "Кепка"
+    },
+    {
+     "id": "headphones",
+     "name": "Наушники"
+    },
+    {
+     "id": "beanie",
+     "name": "Шапка с помпоном"
+    },
+    {
+     "id": "santa",
+     "name": "Колпак Санты"
+    },
+    {
+     "id": "crown",
+     "name": "Корона"
+    },
+    {
+     "id": "bunny",
+     "name": "Ушки зайки"
+    },
+    {
+     "id": "halo",
+     "name": "Нимб"
+    },
+    {
+     "id": "dino_hood",
+     "name": "Капюшон динозавра"
+    },
+    {
+     "id": "sunglasses",
+     "name": "Тёмные очки"
+    },
+    {
+     "id": "mustache",
+     "name": "Усы"
+    },
+    {
+     "id": "clown",
+     "name": "Клоунский нос"
     }
    ]
   }
@@ -145,6 +237,30 @@
     {
      "id": "pajama_top",
      "name": "Пижама"
+    },
+    {
+     "id": "hoodie_pink",
+     "name": "Розовое худи"
+    },
+    {
+     "id": "denim_jacket",
+     "name": "Джинсовка"
+    },
+    {
+     "id": "cat_sweater",
+     "name": "Свитер с котиком"
+    },
+    {
+     "id": "blouse_bow",
+     "name": "Блузка с бантиком"
+    },
+    {
+     "id": "dress_black",
+     "name": "Чёрное платье"
+    },
+    {
+     "id": "dino",
+     "name": "Костюм динозаврика"
     }
    ],
    "bottom": [
@@ -167,6 +283,30 @@
     {
      "id": "pajama_pants",
      "name": "Пижамные штаны"
+    },
+    {
+     "id": "skirt_pink",
+     "name": "Розовая юбка"
+    },
+    {
+     "id": "skirt_white",
+     "name": "Теннисная юбка"
+    },
+    {
+     "id": "skirt_tartan",
+     "name": "Юбка в клетку"
+    },
+    {
+     "id": "shorts_denim",
+     "name": "Джинсовые шорты"
+    },
+    {
+     "id": "leggings",
+     "name": "Серые лосины"
+    },
+    {
+     "id": "dino_legs",
+     "name": "Лапки динозаврика"
     }
    ],
    "shoes": [
@@ -181,6 +321,22 @@
     {
      "id": "slippers",
      "name": "Тапочки"
+    },
+    {
+     "id": "uggs",
+     "name": "Угги"
+    },
+    {
+     "id": "heels",
+     "name": "Красные туфельки"
+    },
+    {
+     "id": "crocs",
+     "name": "Розовые кроксы"
+    },
+    {
+     "id": "bunny_slippers",
+     "name": "Тапки-зайчики"
     }
    ],
    "acc": [
@@ -195,8 +351,53 @@
     {
      "id": "glasses",
      "name": "Очки"
+    },
+    {
+     "id": "bow",
+     "name": "Бантик"
+    },
+    {
+     "id": "cat_ears",
+     "name": "Кошачьи ушки"
+    },
+    {
+     "id": "flower_crown",
+     "name": "Венок"
+    },
+    {
+     "id": "santa",
+     "name": "Колпак Санты"
+    },
+    {
+     "id": "tiara",
+     "name": "Корона"
+    },
+    {
+     "id": "bunny",
+     "name": "Ушки зайки"
+    },
+    {
+     "id": "halo",
+     "name": "Нимб"
+    },
+    {
+     "id": "dino_hood",
+     "name": "Капюшон динозаврика"
+    },
+    {
+     "id": "heart_glasses",
+     "name": "Очки-сердечки"
+    },
+    {
+     "id": "scarf",
+     "name": "Шарфик"
+    },
+    {
+     "id": "clown",
+     "name": "Клоунский нос"
     }
    ]
   }
- }
+ },
+ "pad": 9
 }
