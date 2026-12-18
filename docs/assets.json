@@ -1,5 +1,5 @@
 {
- "version": "1.5.1",
+ "version": "1.6.0",
  "files": [
   "./",
   "./assets/bed_blanket.png",
@@ -31,6 +31,7 @@
   "./assets/nikita_blink.png",
   "./assets/nikita_happy.png",
   "./assets/room_bedroom.png",
+  "./assets/room_chair.png",
   "./assets/room_living.png",
   "./assets/wear/milena_acc_bag.png",
   "./assets/wear/milena_acc_glasses.png",
@@ -58,6 +59,8 @@
   "./assets/wear/milena_top_white_tee.png",
   "./assets/wear/nikita_acc_cap.png",
   "./assets/wear/nikita_acc_chain.png",
+  "./assets/wear/nikita_back.png",
+  "./assets/wear/nikita_back_cap.png",
   "./assets/wear/nikita_body.png",
   "./assets/wear/nikita_bottom_jeans_blue.png",
   "./assets/wear/nikita_bottom_jeans_light.png",

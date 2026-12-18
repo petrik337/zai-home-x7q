@@ -577,6 +577,24 @@ MILENA = {
 MILENA_DEFAULT = {"top": "cardigan", "bottom": "flare_black", "shoes": "boots_black", "acc": ["necklace"]}
 
 
+def n_back_head(sp, cap=False):
+    """Никита со спины (сидит за компом): видны только волосы, шея и плечи."""
+    sp.rect(10, 22, 23, 25, "#34303b")                      # плечи (кресло закроет остальное)
+    sp.rect(14, 19, 19, 22, "s")                            # шея
+    sp.ellipse(16.5, 10.0, 12.2, 10.4, "H")
+    for x, bottom in [(4, 17), (5, 19), (6, 20), (7, 20), (26, 20), (27, 20), (28, 19), (29, 17)]:
+        sp.rect(x, 12, x, bottom, "H")
+    for x in range(9, 25):                                  # лохматые кончики сзади
+        sp.rect(x, 12, x, 18 + (x * 7) % 3, "H")
+    sp.pts("H", (3, 16), (3, 17), (2, 18), (30, 16), (30, 17), (31, 18))
+    for x, y0, y1 in ((8, 6, 16), (12, 4, 18), (16, 3, 19), (20, 4, 18), (24, 6, 17), (6, 11, 18), (27, 11, 18)):
+        sp.rect(x, y0, x, y1, "h")                          # пряди
+    sp.pts("L", (11, 3), (12, 2), (13, 2), (19, 2), (20, 2), (21, 3), (15, 4), (16, 4), (17, 4))
+    if cap:
+        sp.ellipse(16.5, 5.5, 11.0, 5.2, "#1b1b20", cond=lambda x, y: y <= 7)
+        sp.rect(13, 6, 20, 7, "#2a2a30")                    # застёжка сзади
+
+
 def build():
     data = {}
     for who, items, body, head, exprs, default in (
@@ -586,6 +604,10 @@ def build():
         sp = Sp(); body(sp); save(to_image(finalize(who, sp, body=True)), f"{who}_body")
         for e in exprs:
             sp = Sp(); head(sp, e); save(to_image(finalize(who, sp)), f"{who}_head_{e}")
+        if who == "nikita":
+            for cap in (False, True):
+                sp = Sp(34, 26); n_back_head(sp, cap)
+                save(to_image(sp), "nikita_back" + ("_cap" if cap else ""))
         data[who] = {"default": default, "slots": {}}
         for slot, lst in items.items():
             data[who]["slots"][slot] = []
